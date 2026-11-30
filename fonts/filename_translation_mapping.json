@@ -492,7 +492,22 @@
     "投入-大画卡-生存者-战力.png": "commit-large-card-survivor-combat.png",
     "投入-大画卡-生存者-敏捷.png": "commit-large-card-survivor-agility.png",
     "投入-大画卡-生存者-智力.png": "commit-large-card-survivor-intellect.png",
-    "投入-大画卡-生存者-狂野.png": "commit-large-card-survivor-wild.png"
+    "投入-大画卡-生存者-狂野.png": "commit-large-card-survivor-wild.png",
+    "事件卡-守护者-1.0.png": "event-card-guardian-1.0.png",
+    "事件卡-探求者-1.0.png": "event-card-seeker-1.0.png",
+    "事件卡-流浪者-1.0.png": "event-card-rogue-1.0.png",
+    "事件卡-潜修者-1.0.png": "event-card-mystic-1.0.png",
+    "事件卡-生存者-1.0.png": "event-card-survivor-1.0.png",
+    "事件卡-中立-1.0.png": "event-card-neutral-1.0.png",
+    "技能卡-守护者-1.0.png": "skill-card-guardian-1.0.png",
+    "技能卡-探求者-1.0.png": "skill-card-seeker-1.0.png",
+    "技能卡-流浪者-1.0.png": "skill-card-rogue-1.0.png",
+    "技能卡-潜修者-1.0.png": "skill-card-mystic-1.0.png",
+    "技能卡-生存者-1.0.png": "skill-card-survivor-1.0.png",
+    "技能卡-中立-1.0.png": "skill-card-neutral-1.0.png",
+    "弱点-事件卡-1.0.png": "weakness-event-card-1.0.png",
+    "弱点-敌人卡-1.0.png": "weakness-enemy-card-1.0.png",
+    "弱点-敌人卡-遭遇-1.0.png": "weakness-enemy-card-encounter-1.0.png"
   },
   "fonts": {
     "Arkhamic.ttf": "Arkhamic.ttf",

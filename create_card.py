@@ -120,6 +120,11 @@ class CardCreator:
         padding = flavor.get('padding', 20)
         return int(padding) if padding is not None else 0
 
+    @staticmethod
+    def _art_version_suffix(card_data: dict) -> str:
+        """官网卡图版本后缀：1.0 使用旧版卡图/版式，缺省 2.0。"""
+        return '-1.0' if str(card_data.get('art_version', '2.0')) == '1.0' else ''
+
     def _get_other_side_name(self, card_data: dict) -> str:
         """提取对侧名称，缺失时返回空字符串"""
         if not isinstance(card_data, dict):
@@ -857,6 +862,7 @@ class CardCreator:
             card_type=data['type'],
             card_class=data['class']
         )
+        card.art_version = '1.0' if self._art_version_suffix(data) == '-1.0' else '2.0'
 
         if data['type'] not in ['事件卡', '支援卡', '技能卡', '诡计卡', '敌人卡']:
             raise ValueError('卡牌类型错误')
@@ -887,7 +893,8 @@ class CardCreator:
             # 贴底图
             self._paste_background_image(card, None, data, dp)
 
-        card.paste_image(self.image_manager.get_image(f'{data["class"]}-{data["type"]}'), (0, 0), 'contain')
+        frame_suffix = self._art_version_suffix(data)
+        card.paste_image(self.image_manager.get_image(f'{data["class"]}-{data["type"]}{frame_suffix}'), (0, 0), 'contain')
         card.draw_centered_text((76, 133), self.font_manager.get_font_text("事件"), "卡牌类型字体", 22, (0, 0, 0),
                                 max_length=None, debug_line=False)
         card.draw_centered_text((370, 618), data['name'], "标题字体", 48, (0, 0, 0),
@@ -1022,14 +1029,20 @@ class CardCreator:
             # 贴底图
             self._paste_background_image(card, None, data, dp)
         use_encounter_art = bool(data.get('is_encounter', False)) or data['weakness_type'] == '基础弱点'
+        frame_suffix = self._art_version_suffix(data)
+        is_legacy = frame_suffix == '-1.0'
         ui_name = f'{data["class"]}-{data["type"]}'
         if use_encounter_art:
             ui_name += '-遭遇'
-        # 官网 2.0 起普通版/遭遇版共用同一张新版敌人弱点图
+        ui_name += frame_suffix
         card.paste_image(self.image_manager.get_image(ui_name), (0, 0), 'contain')
 
-        # 新版图的“敌人”标签页位置（旧版基础弱点图标已由卡图自带徽标取代）
-        card.draw_centered_text((370, 594),
+        if is_legacy and use_encounter_art:
+            # 1.0 遭遇版底部是空白圆槽，基础弱点图标仍由代码绘制
+            card.draw_centered_text((367, 572), '0', "arkham-icons", 50, (0, 0, 0),
+                                    max_length=None, debug_line=False)
+        # 旧版标签页 618；新版上移到 594
+        card.draw_centered_text((370, 618 if is_legacy else 594),
                                 self.font_manager.get_font_text("敌人"), "卡牌类型字体", 24, (0, 0, 0),
                                 max_length=None, debug_line=False)
         card.draw_centered_text((370, 28), data['name'], "标题字体", 48, (0, 0, 0),
@@ -1042,14 +1055,14 @@ class CardCreator:
 
         if data.get('victory') is not None:
             card.draw_victory_points(
-                position=(380, 486),
+                position=(380, 512) if is_legacy else (380, 486),
                 victory_value=data.get('victory')
             )
-            bottom = 484
+            bottom = 510 if is_legacy else 484
             vertices = [(90, 234), (645, 234), (716, 270), (716, 458),
                         (538, bottom), (190, bottom), (20, 458), (20, 270)]
         else:
-            bottom = 510
+            bottom = 540 if is_legacy else 510
             vertices = [(90, 234), (645, 234), (716, 270), (716, 458),
                         (538, bottom), (190, bottom), (20, 458), (20, 270)]
 
@@ -1060,8 +1073,8 @@ class CardCreator:
         health = data.get('enemy_damage', 0) if isinstance(data.get('enemy_damage'), int) else 0
         horror = data.get('enemy_damage_horror', 0) if isinstance(data.get('enemy_damage_horror'), int) else 0
         if health > 0 or horror > 0:
-            # 官网 2.0 版式：伤害/恐惧图标水平排在“敌人”徽标左右两侧
-            card.enemy_icon_horizontal = True
+            # 1.0 旧版是斜向扇形；2.0 新版水平排在徽标两侧
+            card.enemy_icon_horizontal = not is_legacy
             card.set_health_and_horror(health, horror)
 
         attack = data.get('attack', '')
@@ -1285,7 +1298,8 @@ class CardCreator:
             # 贴底图
             self._paste_background_image(card, picture_path, data, dp)
 
-        card.paste_image(self.image_manager.get_image(f'{data["type"]}-{data["class"]}'), (0, 0), 'contain')
+        frame_suffix = self._art_version_suffix(data)
+        card.paste_image(self.image_manager.get_image(f'{data["type"]}-{data["class"]}{frame_suffix}'), (0, 0), 'contain')
         card.draw_centered_text((73, 134), self.font_manager.get_font_text("技能"), "卡牌类型字体", 22, (0, 0, 0),
                                 max_length=None, debug_line=False)
 
@@ -1297,7 +1311,8 @@ class CardCreator:
             # 贴底图
             self._paste_background_image(card, picture_path, data, dp)
 
-        card.paste_image(self.image_manager.get_image(f'{data["type"]}-{data["class"]}'), (0, 0), 'contain')
+        frame_suffix = self._art_version_suffix(data)
+        card.paste_image(self.image_manager.get_image(f'{data["type"]}-{data["class"]}{frame_suffix}'), (0, 0), 'contain')
         card.draw_centered_text((73, 134), self.font_manager.get_font_text("事件"), "卡牌类型字体", 22, (0, 0, 0),
                                 max_length=None, debug_line=False)
 
@@ -1349,16 +1364,25 @@ class CardCreator:
 
     def _setup_skill_card_content(self, card, data, traits, body):
         """设置技能卡内容"""
-        # 官网 2.0 技能卡羊皮纸文本框左侧贴边，各职阶统一取 left=22 的直线边界
+        is_legacy = self._art_version_suffix(data) == '-1.0'
         card.draw_left_text((140, 30), data['name'], "标题字体", 48, (0, 0, 0),
-                            max_length=480, debug_line=False)
+                            max_length=580 if is_legacy else 480, debug_line=False)
         card.draw_centered_text((368, 707), traits, "特性字体", 32, (0, 0, 0),
                                 max_length=580, debug_line=False)
-        vertices = [(22, 725), (682, 725), (692, 770), (704, 838), (701, 914), (679, 995),
-                    (22, 995), (22, 920), (22, 844)]
+        if is_legacy:
+            vertices = [(75, 725), (682, 725), (692, 770), (704, 838), (701, 914), (679, 995),
+                        (74, 995), (91, 920), (96, 844)]
+        else:
+            # 官网 2.0 技能卡羊皮纸文本框左侧贴边，各职阶统一 left=22
+            vertices = [(22, 725), (682, 725), (692, 770), (704, 838), (701, 914), (679, 995),
+                        (22, 995), (22, 920), (22, 844)]
         if 'victory' in data and data.get('victory') is not None:
-            vertices = [(22, 725), (682, 725), (692, 770), (704, 838), (701, 914), (682, 970),
-                        (22, 970), (22, 920), (22, 844)]
+            if is_legacy:
+                vertices = [(75, 725), (682, 725), (692, 770), (704, 838), (701, 914), (682, 970),
+                            (77, 970), (91, 920), (96, 844)]
+            else:
+                vertices = [(22, 725), (682, 725), (692, 770), (704, 838), (701, 914), (682, 970),
+                            (22, 970), (22, 920), (22, 844)]
         card.draw_text(
             body,
             vertices=vertices,

@@ -112,6 +112,7 @@ class Card:
         self.slots_index = 0  # 槽位索引
         self.enemy_icon_offset_y = 0  # 敌人卡伤害/恐惧图标的纵向偏移
         self.enemy_icon_horizontal = False  # 伤害/恐惧图标是否水平排在徽标两侧
+        self.art_version = '2.0'  # 卡图版本：1.0/2.0
         self.card_type = card_type
         self.card_class = card_class
         self.text_mark = []  # 文字标记
@@ -1300,7 +1301,8 @@ class Card:
             if self.card_type == '技能卡':
                 ps = (631, 15)
             elif self.card_type == '事件卡':
-                ps = (324, 495)
+                # 2.0 新版把基础弱点图标放右上角，与其它玩家卡职阶图标对齐；1.0 保持居中
+                ps = (324, 495) if self.art_version == '1.0' else (631, 15)
             else:
                 ps = (637, 3)
             pass
