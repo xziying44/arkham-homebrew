@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.5.0] - 2026-11-30
+
+### Added
+- **Official 2.0 player card templates**: Updated event, skill, weakness event/enemy card art with matching new layouts.
+- **Season 1 / Season 2 art switch**: Added the `art_version` field and a top-of-editor switch; card types without Season 2 art default to Season 1.
+- **2.0 template gallery**: New "Create from Template" entry in the file tree "+" menu, covering event/skill/weakness × six classes with prefilled type, class, level, cost, enemy damage/horror and other defaults.
+- **Localization**: Template gallery, art version, season options, hints and card editor header fields are bilingual (zh/en).
+
+### Improved
+- Unified skill card text box at left=22; aligned weakness enemy text box, victory points, enemy label and damage/horror icons with the new art.
+- Split the card editor header into two rows (language/card type + art version) to avoid crowding in English.
+- Moved the Season 2 weakness event basic-weakness icon to the top-right, aligned with other player card class icons.
+
+### Fixed
+- Cards without `art_version` now default to Season 2 instead of showing an empty art version.
+- Fixed the English language-saved toast showing a raw i18n key.
+
 ## [3.4.2] - 2026-06-27
 
 ### Fixed
