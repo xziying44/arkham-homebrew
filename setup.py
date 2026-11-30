@@ -121,8 +121,8 @@ OPTIONS = {
     'plist': {
         'CFBundleName': 'Arkham Card Maker',
         'CFBundleDisplayName': 'Arkham Card Maker',
-        'CFBundleVersion': '3.5.0',
-        'CFBundleShortVersionString': '3.5.0',
+        'CFBundleVersion': '3.5.1',
+        'CFBundleShortVersionString': '3.5.1',
         'CFBundleIdentifier': 'cn.xziying.arkhamcardmaker',
         'NSPrincipalClass': 'NSApplication',
         'NSHighResolutionCapable': True,

@@ -40,7 +40,7 @@ symlinks = {
 }
 
 # 格式设置
-format = 'UDBZ'  # 压缩格式（Universal Disk Image BZip2）
+format = 'UDZO'  # 压缩格式（zlib；新版 dmgbuild 已不支持 UDBZ）
 size = None      # 自动计算大小
 
 # 文件配置

@@ -5,6 +5,11 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [3.5.1] - 2026-11-30
+
+### 修复
+- **macOS DMG 构建**：DMG 压缩格式由 `UDBZ` 改为 `UDZO`，兼容新版 dmgbuild，修复 GitHub Actions 在 `Create DMG` 步骤失败的问题。
+
 ## [3.5.0] - 2026-11-30
 
 ### 新增

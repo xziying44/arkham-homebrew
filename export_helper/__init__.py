@@ -18,7 +18,7 @@ export_helper - 高级导出功能模块
 版本: v2.9+
 """
 
-__version__ = "3.5.0"
+__version__ = "3.5.1"
 __author__ = "Arkham Horror DIY Team"
 
 # 导出主要组件以便外部访问
