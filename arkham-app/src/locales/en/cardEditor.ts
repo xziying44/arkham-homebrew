@@ -60,6 +60,9 @@ export default {
     // Card type
     cardType: 'Card Type',
     selectCardType: 'Select Card Type',
+    artVersion: 'Art Version',
+    season1: 'Season 1',
+    season2: 'Season 2',
     frontSide: 'Front',
     backSide: 'Back',
 

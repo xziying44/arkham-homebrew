@@ -62,6 +62,7 @@ export default {
   },
   
   messages: {
+    languageSaved: 'Language setting saved',
     saveSuccess: 'Settings saved successfully!',
     loadError: 'Cannot load workspace directories, please ensure workspace is opened',
     githubLoginFailed: 'GitHub login failed',

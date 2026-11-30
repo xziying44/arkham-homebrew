@@ -109,7 +109,8 @@
         </n-button>
       </div>
     </template>
-    <n-select :value="value" @update:value="$emit('update:value', $event)" :options="field.options"
+    <n-select :value="field.key === 'art_version' ? (value ?? '2.0') : value"
+      @update:value="$emit('update:value', $event)" :options="field.options"
       :placeholder="$t('cardEditor.field.pleaseSelect', { name: getCleanFieldName(field.name) })" />
   </n-form-item>
 

@@ -603,12 +603,21 @@
       </n-card>
     </n-modal>
 
+    <!-- 2.0 模板库 -->
+    <TemplateGallery
+      v-model:show="showTemplateGallery"
+      :creating="creatingTemplate"
+      @create="handleTemplateCreate"
+    />
+
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, h, onMounted, computed, nextTick, onUnmounted, watch, markRaw } from 'vue';
 import VirtualFileTree from './VirtualFileTree.vue';
+import TemplateGallery from './TemplateGallery.vue';
+import { cardTemplates } from '@/config/cardTemplates';
 import { NIcon, useMessage, NText, NTag } from 'naive-ui';
 import { useI18n } from 'vue-i18n';
 import type { TreeOption, FormInst, FormRules } from 'naive-ui';
@@ -930,6 +939,8 @@ const contextMenuTarget = ref<TreeOption | null>(null);
 // 对话框状态
 const showCreateFolderDialog = ref(false);
 const showCreateCardDialog = ref(false);
+const showTemplateGallery = ref(false);
+const creatingTemplate = ref(false);
 const showRenameDialog = ref(false);
 const showDeleteDialog = ref(false);
 const showArkhamDBImportDialog = ref(false);
@@ -1050,6 +1061,11 @@ const createOptions = computed(() => [
     label: t('workspaceMain.fileTree.contextMenu.newCard'),
     key: 'card',
     icon: () => h(NIcon, { component: DocumentOutline })
+  },
+  {
+    label: t('workspaceMain.fileTree.template.entry'),
+    key: 'template',
+    icon: () => h(NIcon, { component: GridOutline })
   }
 ]);
 
@@ -2183,6 +2199,44 @@ const handleCreateSelect = (key: string) => {
     createCardForm.value.name = '';
     contextMenuTarget.value = fileTreeData.value[0]; // 默认在根目录创建
     showCreateCardDialog.value = true;
+  } else if (key === 'template') {
+    contextMenuTarget.value = fileTreeData.value[0]; // 默认在根目录创建
+    showTemplateGallery.value = true;
+  }
+};
+
+/** 从 2.0 模板库创建卡牌：写入默认字段并直接打开编辑 */
+const handleTemplateCreate = async (payload: { templateId: string; name: string; version: '2.0' | '1.0' }) => {
+  const tpl = cardTemplates.find((item) => item.id === payload.templateId);
+  if (!tpl || creatingTemplate.value) return;
+  creatingTemplate.value = true;
+  try {
+    const fileName = payload.name.endsWith('.card') ? payload.name : `${payload.name}.card`;
+    const parentPath = contextMenuTarget.value?.path;
+    const content = JSON.stringify(
+      { ...tpl.defaults, name: payload.name, art_version: payload.version },
+      null,
+      2,
+    );
+    await WorkspaceService.createFile(fileName, content, parentPath);
+
+    const newPath = parentPath ? `${parentPath}/${fileName}` : fileName;
+    const newNode: ExtendedTreeOption = {
+      label: fileName,
+      key: newPath,
+      type: 'card',
+      path: newPath,
+      card_type: String(tpl.defaults.type ?? '')
+    };
+    addNodeToTree(fileTreeData.value, parentPath, newNode);
+    emit('file-select', [newPath], newNode);
+    showTemplateGallery.value = false;
+    message.success(t('workspaceMain.fileTree.template.created'));
+  } catch (error: any) {
+    console.error('从模板创建卡牌失败:', error);
+    message.error(`${t('workspaceMain.fileTree.template.createFailed')}: ${error?.message ?? error}`);
+  } finally {
+    creatingTemplate.value = false;
   }
 };
 

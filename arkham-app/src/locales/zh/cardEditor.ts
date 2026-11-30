@@ -60,6 +60,9 @@ export default {
     // 卡牌类型
     cardType: '卡牌类型',
     selectCardType: '选择卡牌类型',
+    artVersion: '卡图版本',
+    season1: '第一季',
+    season2: '第二季',
     frontSide: '正面',
     backSide: '反面',
 

@@ -62,6 +62,7 @@ export default {
   },
   
   messages: {
+    languageSaved: '语言设置已保存',
     saveSuccess: '设置保存成功！',
     loadError: '无法加载工作区目录，请确保已打开工作空间',
     githubLoginFailed: 'GitHub登录失败',

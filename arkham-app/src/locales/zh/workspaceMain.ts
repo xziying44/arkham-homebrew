@@ -40,6 +40,22 @@ export default {
       rename: '重命名',
       delete: '删除'
     },
+    template: {
+      entry: '从模板创建',
+      title: '卡牌模板库',
+      subtitle: '选择第一季 / 第二季卡图版本与事件/技能/弱点模板，自动带入卡型、职阶与默认字段',
+      versionLabel: '卡图版本',
+      version20: '第二季',
+      version10: '第一季',
+      nameLabel: '卡牌名称',
+      namePlaceholder: '请输入新卡名称',
+      defaultName: '新卡牌',
+      selectHint: '请选择一个模板',
+      create: '创建并编辑',
+      cancel: '取消',
+      created: '已从模板创建卡牌',
+      createFailed: '从模板创建卡牌失败'
+    },
     copyImageTag: {
         title: '复制图片标签',
         widthLabel: '宽度',

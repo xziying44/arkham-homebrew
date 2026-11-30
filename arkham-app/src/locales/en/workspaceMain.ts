@@ -41,6 +41,22 @@ export default {
       rename: 'Rename',
       delete: 'Delete'
     },
+    template: {
+      entry: 'Create from Template',
+      title: 'Card Template Gallery',
+      subtitle: 'Pick Season 1 / Season 2 art plus an event / skill / weakness template with prefilled type, class and defaults',
+      versionLabel: 'Art Version',
+      version20: 'Season 2',
+      version10: 'Season 1',
+      nameLabel: 'Card Name',
+      namePlaceholder: 'Enter a name for the new card',
+      defaultName: 'New Card',
+      selectHint: 'Select a template',
+      create: 'Create & Edit',
+      cancel: 'Cancel',
+      created: 'Card created from template',
+      createFailed: 'Failed to create card from template'
+    },
     copyImageTag: {
     title: 'Copy Image Tag',
     widthLabel: 'Width',
