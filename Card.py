@@ -110,6 +110,8 @@ class Card:
         self.default_font = ImageFont.load_default()
         self.submit_index = 0  # 投入图标索引
         self.slots_index = 0  # 槽位索引
+        self.enemy_icon_offset_y = 0  # 敌人卡伤害/恐惧图标的纵向偏移
+        self.enemy_icon_horizontal = False  # 伤害/恐惧图标是否水平排在徽标两侧
         self.card_type = card_type
         self.card_class = card_class
         self.text_mark = []  # 文字标记
@@ -1117,15 +1119,32 @@ class Card:
             return
         elif self.card_type == '敌人卡':
             curve = [15, 6, 0, 4, 12]
+            icon_offset = self.enemy_icon_offset_y
+            if self.enemy_icon_horizontal:
+                # 官网 2.0 版式：伤害在徽标左侧、恐惧在右侧。
+                # 坐标直接对齐官方参考图（739×1049），从徽标向外排列。
+                damage_pos = [(270, 523), (224, 519), (178, 515), (132, 511), (90, 499)]
+                horror_pos = [(430, 527), (476, 523), (522, 519), (568, 515), (610, 500)]
+                if 0 < health < 6:
+                    for i in range(health):
+                        img = self.image_manager.get_image('UI-伤害')
+                        x, y = damage_pos[i]
+                        self.paste_image(img, (x, y + icon_offset), 'contain')
+                if 0 < horror < 6:
+                    for i in range(horror):
+                        img = self.image_manager.get_image('UI-恐惧')
+                        x, y = horror_pos[i]
+                        self.paste_image(img, (x, y + icon_offset), 'contain')
+                return
             if 0 < health < 6:
                 for i in range(health):
                     img = self.image_manager.get_image('UI-伤害')
-                    self.paste_image(img, (260 - i * 45, 583 - i * 23 - curve[i]), 'contain')
+                    self.paste_image(img, (260 - i * 45, 583 - i * 23 - curve[i] + icon_offset), 'contain')
                 pass
             if 0 < horror < 6:
                 for i in range(horror):
                     img = self.image_manager.get_image('UI-恐惧')
-                    self.paste_image(img, (440 + i * 45, 583 - i * 23 - curve[i] + 4), 'contain')
+                    self.paste_image(img, (440 + i * 45, 583 - i * 23 - curve[i] + 4 + icon_offset), 'contain')
                 pass
             return
         # 画底图

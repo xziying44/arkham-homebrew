@@ -1021,15 +1021,16 @@ class CardCreator:
         if dp:
             # 贴底图
             self._paste_background_image(card, None, data, dp)
+        use_encounter_art = bool(data.get('is_encounter', False)) or data['weakness_type'] == '基础弱点'
         ui_name = f'{data["class"]}-{data["type"]}'
-        if data.get('is_encounter', False) or data['weakness_type'] == '基础弱点':
+        if use_encounter_art:
             ui_name += '-遭遇'
+        # 官网 2.0 起普通版/遭遇版共用同一张新版敌人弱点图
         card.paste_image(self.image_manager.get_image(ui_name), (0, 0), 'contain')
 
-        if data['weakness_type'] == '基础弱点':
-            card.draw_centered_text((367, 572), '0', "arkham-icons", 50, (0, 0, 0),
-                                    max_length=None, debug_line=False)
-        card.draw_centered_text((370, 618), self.font_manager.get_font_text("敌人"), "卡牌类型字体", 24, (0, 0, 0),
+        # 新版图的“敌人”标签页位置（旧版基础弱点图标已由卡图自带徽标取代）
+        card.draw_centered_text((370, 594),
+                                self.font_manager.get_font_text("敌人"), "卡牌类型字体", 24, (0, 0, 0),
                                 max_length=None, debug_line=False)
         card.draw_centered_text((370, 28), data['name'], "标题字体", 48, (0, 0, 0),
                                 max_length=520, debug_line=False)
@@ -1041,14 +1042,16 @@ class CardCreator:
 
         if data.get('victory') is not None:
             card.draw_victory_points(
-                position=(380, 512),
+                position=(380, 486),
                 victory_value=data.get('victory')
             )
+            bottom = 484
             vertices = [(90, 234), (645, 234), (716, 270), (716, 458),
-                        (538, 510), (190, 510), (20, 458), (20, 270)]
+                        (538, bottom), (190, bottom), (20, 458), (20, 270)]
         else:
+            bottom = 510
             vertices = [(90, 234), (645, 234), (716, 270), (716, 458),
-                        (538, 540), (190, 540), (20, 458), (20, 270)]
+                        (538, bottom), (190, bottom), (20, 458), (20, 270)]
 
         card.draw_text(body, vertices=vertices, default_font_name='正文字体', default_size=32, padding=15,
                        draw_virtual_box=False,
@@ -1057,6 +1060,8 @@ class CardCreator:
         health = data.get('enemy_damage', 0) if isinstance(data.get('enemy_damage'), int) else 0
         horror = data.get('enemy_damage_horror', 0) if isinstance(data.get('enemy_damage_horror'), int) else 0
         if health > 0 or horror > 0:
+            # 官网 2.0 版式：伤害/恐惧图标水平排在“敌人”徽标左右两侧
+            card.enemy_icon_horizontal = True
             card.set_health_and_horror(health, horror)
 
         attack = data.get('attack', '')
@@ -1344,15 +1349,16 @@ class CardCreator:
 
     def _setup_skill_card_content(self, card, data, traits, body):
         """设置技能卡内容"""
+        # 官网 2.0 技能卡羊皮纸文本框左侧贴边，各职阶统一取 left=22 的直线边界
         card.draw_left_text((140, 30), data['name'], "标题字体", 48, (0, 0, 0),
-                            max_length=580, debug_line=False)
+                            max_length=480, debug_line=False)
         card.draw_centered_text((368, 707), traits, "特性字体", 32, (0, 0, 0),
                                 max_length=580, debug_line=False)
-        vertices = [(75, 725), (682, 725), (692, 770), (704, 838), (701, 914), (679, 995),
-                    (74, 995), (91, 920), (96, 844)]
+        vertices = [(22, 725), (682, 725), (692, 770), (704, 838), (701, 914), (679, 995),
+                    (22, 995), (22, 920), (22, 844)]
         if 'victory' in data and data.get('victory') is not None:
-            vertices = [(75, 725), (682, 725), (692, 770), (704, 838), (701, 914), (682, 970),
-                        (77, 970), (91, 920), (96, 844)]
+            vertices = [(22, 725), (682, 725), (692, 770), (704, 838), (701, 914), (682, 970),
+                        (22, 970), (22, 920), (22, 844)]
         card.draw_text(
             body,
             vertices=vertices,
