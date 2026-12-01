@@ -161,6 +161,10 @@ class CardAdapter:
         """
         converted_data = self.original_data
 
+        back_data = converted_data.get('back') if isinstance(converted_data.get('back'), dict) else {}
+        is_season2 = str(converted_data.get('art_version', '')) == '2.0' or \
+            str(back_data.get('art_version', '')) == '2.0'
+
         def replace_bracketed_content(match):
             content = match.group(1)
             if is_arkhamdb:
@@ -171,6 +175,9 @@ class CardAdapter:
                     return f'<blockquote><i>{content}</i></blockquote>'
                 else:
                     return f'<i>{content}</i>'
+            elif is_season2:
+                # 第二季卡牌不使用 [] 作为风味文本标签，保持原文 [XXX]
+                return match.group(0)
             else:
                 tag_name = 'flavor'
                 if converted_data.get('type', '') in ['密谋卡', '场景卡'] and converted_data.get('is_back', False):

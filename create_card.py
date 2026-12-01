@@ -122,8 +122,8 @@ class CardCreator:
 
     @staticmethod
     def _art_version_suffix(card_data: dict) -> str:
-        """官网卡图版本后缀：1.0 使用旧版卡图/版式，缺省 2.0。"""
-        return '-1.0' if str(card_data.get('art_version', '2.0')) == '1.0' else ''
+        """官网卡图版本后缀：只有显式 art_version=2.0 使用第二季，其余（含旧存档）使用第一季。"""
+        return '' if str(card_data.get('art_version', '')) == '2.0' else '-1.0'
 
     def _get_other_side_name(self, card_data: dict) -> str:
         """提取对侧名称，缺失时返回空字符串"""

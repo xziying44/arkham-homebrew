@@ -2356,8 +2356,8 @@ const handleCreateCard = async () => {
 
     const parentPath = contextMenuTarget.value?.path;
 
-    // 创建空的JSON对象（默认2.0版本用于双面卡牌）
-    const defaultContent = '{"version": "2.0"}';
+    // 新建卡牌默认第二季（显式 art_version，旧卡无此字段仍按第一季）
+    const defaultContent = JSON.stringify({ version: '2.0', art_version: '2.0' }, null, 2);
 
     await WorkspaceService.createFile(fileName, defaultContent, parentPath);
 

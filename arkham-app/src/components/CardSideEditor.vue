@@ -21,8 +21,8 @@
                 </div>
             </div>
 
-            <!-- 第二行：卡图版本（仅支持第二季卡图的卡型显示） -->
-            <div class="form-row" v-if="supportsArtVersion" style="margin-bottom: 0;">
+            <!-- 第二行：卡图版本（除卡背外的所有卡型都可选择） -->
+            <div class="form-row" v-if="supportsArtVersion && side === 'front'" style="margin-bottom: 0;">
                 <div class="form-field layout-half">
                     <n-form-item :label="$t('cardEditor.panel.artVersion')">
                         <n-select :value="effectiveArtVersion" :options="artVersionOptions"
@@ -384,26 +384,22 @@ const isLocationType = computed(() => currentSideType.value === '地点卡');
 const isInvestigatorType = computed(() => currentSideType.value === '调查员');
 const isScenarioReferenceType = computed(() => currentSideType.value === '冒险参考卡');
 
-/** 该卡型/职阶是否有第二季（官网 2.0）新卡图；没有则默认第一季 */
-const hasSeason2Art = computed(() => {
-    const cls = String(sideCardData.class ?? '');
-    if (currentSideType.value === '事件卡') return cls !== '多职阶';
-    if (currentSideType.value === '技能卡') return cls !== '弱点';
-    if (currentSideType.value === '敌人卡') return cls === '弱点';
-    return false;
-});
+/**
+ * 所有卡牌都可选择第一季/第二季：
+ * - 第二季：正文 [] 按原文显示；有第二季卡图的卡型使用新图，没有则回退第一季卡图。
+ * - 第一季：正文 [] 仍转风味文本，卡图/版式保持旧版。
+ */
 const supportsArtVersion = computed(() =>
-    ['事件卡', '技能卡', '敌人卡'].includes(currentSideType.value),
+    !!currentSideType.value && !currentSideType.value.includes('卡背'),
 );
 const effectiveArtVersion = computed(() => {
-    if (!hasSeason2Art.value) return '1.0';
-    return sideCardData.art_version || '2.0';
+    // 只有显式存档 art_version=2.0 才是第二季；旧卡无字段一律第一季
+    return sideCardData.art_version || '1.0';
 });
-const artVersionOptions = computed(() => {
-    const season1 = { label: t('cardEditor.panel.season1'), value: '1.0' };
-    if (!hasSeason2Art.value) return [season1];
-    return [{ label: t('cardEditor.panel.season2'), value: '2.0' }, season1];
-});
+const artVersionOptions = computed(() => [
+    { label: t('cardEditor.panel.season2'), value: '2.0' },
+    { label: t('cardEditor.panel.season1'), value: '1.0' },
+]);
 const showScenarioTokenGroups = computed(() => isScenarioReferenceType.value && sideCardData.scenario_type !== 2);
 
 // 监听props变化，更新本地数据

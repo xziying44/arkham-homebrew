@@ -48,7 +48,7 @@ const compoundNumbersTip = `输入格式：
 const bodyTip = `输入格式：
 ● 【】或{{}}表示粗体，如：【调查】、{{调查}}
 ● {}表示特性，如：{盟友}
-● []表示风味文本，如：[这里是风味文本...]
+● []表示风味文本，如：[这里是风味文本...]（仅第一季；第二季 [] 按原文显示）
 ● 你可以使用更高级的风味标签来定制你所需要的功能：
  <flavor align="left" flex="false" padding="0" quote="false">xxx</flavor>
 ● <upg>或<升级>在定制卡中使用会自动生成TTS的复选框脚本。
