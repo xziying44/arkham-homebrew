@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.5.3] - 2026-12-01
+
+### Added
+- **Art version selector for all card types**: Every non-card-back type (support, location, investigator, scenario reference, etc.) can now choose Season 1 / Season 2 at the top of the editor. Types without Season 2 art fall back to Season 1 art under Season 2.
+
+### Fixed
+- **Season 2 bracket semantics**: Bracketed text such as `[Fast]` in Season 2 card bodies is kept as written instead of being converted to flavor text. Season 1 behavior is unchanged.
+- **Legacy save compatibility**: Only an explicit `art_version: "2.0"` renders as Season 2; saves missing the field always render as Season 1.
+- **New card default version**: New cards explicitly write `art_version: "2.0"` and default to Season 2.
+
 ## [3.5.2] - 2026-11-30
 
 ### Fixed
