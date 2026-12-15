@@ -294,5 +294,79 @@
       "patrol": "Wędrujący",
       "revelation": "<b>Odkrycie</b><nbsp>–"
     }
+  },
+  {
+    "name": "Русский",
+    "code": "ru",
+    "fonts": {
+      "title": {
+        "name": "CormorantSC-Bold",
+        "size_percent": 0.95,
+        "vertical_offset": 9
+      },
+      "subtitle": {
+        "name": "OldStandard-Bold",
+        "size_percent": 0.95,
+        "vertical_offset": 4
+      },
+      "card_type": {
+        "name": "OldStandard-Bold",
+        "size_percent": 0.95,
+        "vertical_offset": 3
+      },
+      "trait": {
+        "name": "OldStandard-Italic",
+        "size_percent": 0.88,
+        "vertical_offset": 9
+      },
+      "bold": {
+        "name": "OldStandard-Bold",
+        "size_percent": 1,
+        "vertical_offset": 0
+      },
+      "body": {
+        "name": "OldStandard-Regular",
+        "size_percent": 1.15,
+        "vertical_offset": 0
+      },
+      "flavor": {
+        "name": "OldStandard-Italic",
+        "size_percent": 1,
+        "vertical_offset": 0
+      },
+      "collection_info": {
+        "name": "OldStandard-Bold",
+        "size_percent": 1,
+        "vertical_offset": 0
+      }
+    },
+    "texts": {
+      "skill": "НАВЫК",
+      "location": "ЛОКАЦИЯ",
+      "event": "СОБЫТИЕ",
+      "asset": "АКТИВ",
+      "story": "ИСТОРИЯ",
+      "treachery": "НАПАСТЬ",
+      "enemy": "ВРАГ",
+      "weakness": "СЛАБОСТЬ",
+      "basic_weakness": "БАЗОВАЯ СЛАБОСТЬ",
+      "deck_size": "Размер колоды",
+      "deck_options": "Состав колоды",
+      "deck_requirements": "Требования к колоде ",
+      "not_count": "не учитываются в размере колоды",
+      "agenda": "Замысел ",
+      "act": "Сцена ",
+      "resolution": "И",
+      "upgrades": "УЛУЧШЕНИЯ",
+      "victory": "Победа <X>.",
+      "Illus": "Худ.",
+      "prey": "<b>Добыча</b><nbsp>–",
+      "spawn": "<b>Появление</b><nbsp>–",
+      "forced": "<b>Обязательно</b><nbsp>–",
+      "haunted": "<b>Проклято</b><nbsp>–",
+      "objective": "<b>Цель</b><nbsp>–",
+      "patrol": "Патруль",
+      "revelation": "<b>Открытие</b><nbsp>–"
+    }
   }
 ]
