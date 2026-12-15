@@ -14,7 +14,8 @@
 
 <p align="center">
   <strong>简体中文</strong> |
-  <a href="./README_en.md">English</a>
+  <a href="./README_en.md">English</a> |
+  <a href="./README_ru.md">Русский</a>
 </p>
 
 **阿卡姆恐怖 LCG 自定义制卡工具**
