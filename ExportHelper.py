@@ -305,8 +305,8 @@ class ExportHelper:
 
     def _bleeding(self, card_json: dict, card_map: Image.Image) -> Image:
         # 判断为拉伸并计算最终像素尺寸
-        # 对于调查员小卡，固定物理尺寸为 41x63mm（不受用户规格影响）
-        if card_json.get('type', '') == '调查员小卡':
+        # 两类小卡沿用小卡印刷尺寸。
+        if card_json.get('type', '') in ('调查员小卡', '遭遇小卡'):
             bleed_mm_val = self.bleed.value
             total_w_mm = 41.0 + 2 * bleed_mm_val
             total_h_mm = 63.0 + 2 * bleed_mm_val
@@ -590,12 +590,11 @@ class ExportHelper:
 
         return image
 
-    def export_card(self, card_path: str):
+    def export_card(self, card_path: str, card_data=None):
         """导出"""
-        card_json = self.workspace_manager.get_file_content(card_path)
+        card_json = card_data
         if card_json is None:
-            raise ValueError("无效的卡路径")
-        card_json = json.loads(card_json)
+            card_json = json.loads(self.workspace_manager.get_file_content(card_path))
         card_json = self.workspace_manager.creator._preprocessing_json(card_json)
         card_layer = self.workspace_manager.generate_card_image(card_json, False)
         card_map = self.workspace_manager.generate_card_image(card_json, True)
@@ -613,7 +612,7 @@ class ExportHelper:
 
     # 在ExportHelper类中添加以下方法
 
-    def export_double_sided_card(self, card_path: str) -> Dict[str, Image.Image]:
+    def export_double_sided_card(self, card_path: str, card_data=None) -> Dict[str, Image.Image]:
         """
         导出双面卡牌
 
@@ -623,10 +622,9 @@ class ExportHelper:
         Returns:
             dict: 包含'front'和'back'键的字典，值为PIL.Image对象
         """
-        card_json = self.workspace_manager.get_file_content(card_path)
+        card_json = card_data
         if card_json is None:
-            raise ValueError("无效的卡路径")
-        card_json = json.loads(card_json)
+            card_json = json.loads(self.workspace_manager.get_file_content(card_path))
 
         # 检查版本号判断是否为双面卡牌
         version = card_json.get('version', '')
@@ -708,7 +706,7 @@ class ExportHelper:
 
         return result
 
-    def export_card_auto(self, card_path: str) -> Union[Image.Image, Dict[str, Image.Image]]:
+    def export_card_auto(self, card_path: str, card_data=None) -> Union[Image.Image, Dict[str, Image.Image]]:
         """
         自动判断并导出卡牌（单面或双面）
 
@@ -718,20 +716,19 @@ class ExportHelper:
         Returns:
             单面卡牌返回Image对象，双面卡牌返回包含'front'和'back'的字典
         """
-        card_json = self.workspace_manager.get_file_content(card_path)
+        card_json = card_data
         if card_json is None:
-            raise ValueError("无效的卡路径")
-        card_json = json.loads(card_json)
+            card_json = json.loads(self.workspace_manager.get_file_content(card_path))
 
         # 检查版本号判断是否为双面卡牌
         version = card_json.get('version', '')
 
         if version == '2.0':
             print("检测到双面卡牌，使用双面导出模式")
-            return self.export_double_sided_card(card_path)
+            return self.export_double_sided_card(card_path, card_json)
         else:
             print("检测到单面卡牌，使用单面导出模式")
-            return self.export_card(card_path)
+            return self.export_card(card_path, card_json)
 
 
 if __name__ == "__main__":

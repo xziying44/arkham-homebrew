@@ -57,6 +57,10 @@ class ConfigDirectoryManager:
 
     def _get_user_data_dir(self) -> str:
         """获取用户数据目录的基础路径"""
+        # 容器化/自定义部署：允许通过环境变量指定可写的配置与日志目录
+        env_dir = os.environ.get('ARKHAM_CONFIG_DIR')
+        if env_dir:
+            return os.path.abspath(os.path.expanduser(env_dir))
         if self._is_frozen:
             # 打包应用
             if self._system == 'Darwin':  # macOS

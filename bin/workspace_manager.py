@@ -15,6 +15,8 @@ from queue import Queue
 
 from PIL import Image
 
+from bin.card_icons import IconStore
+from bin.watermark import Watermark
 from bin.config_directory_manager import config_dir_manager
 from bin.deck_exporter import DeckExporter
 from bin.logger import logger_manager
@@ -1140,7 +1142,8 @@ class WorkspaceManager:
 
             # ✅ 添加详细的错误日志
             try:
-                with open(target_path, 'w', encoding='utf-8') as f:
+                mode = 'x' if file_name.lower().endswith('.card') else 'w'
+                with open(target_path, mode, encoding='utf-8') as f:
                     f.write(content)
                 logger_manager.info(f"文件创建成功: {target_path}")
                 return True
@@ -1154,6 +1157,164 @@ class WorkspaceManager:
         except Exception as e:
             logger_manager.exception(f"创建文件失败: {e}")
             return False
+
+    # ==================== 路径引用维护 ====================
+    # .card 里存工作区相对路径的字段（目前有这三处，未来新增也会被同一套逻辑覆盖）：
+    #   signature_base                 替换/进阶卡 → 基础签名卡
+    #   tts_config.signatures[].path   调查员的签名卡组
+    #   tts_config.custom.bind.path    定制卡 → 被绑定卡
+    # 只改写「以 .card 结尾」的字符串，避免误伤正文。
+
+    @staticmethod
+    def _rewrite_path_value(value: str, old_rel: str, new_rel: str) -> str:
+        if not isinstance(value, str) or not value.endswith('.card'):
+            return value
+        if value == old_rel:
+            return new_rel
+        if value.startswith(old_rel + '/'):
+            return new_rel + value[len(old_rel):]
+        return value
+
+    def _rewrite_path_refs_in_obj(self, obj, old_rel: str, new_rel: str) -> bool:
+        """就地改写一个 JSON 结构里的路径引用，返回是否有改动"""
+        hit = False
+        if isinstance(obj, dict):
+            for k, v in list(obj.items()):
+                if isinstance(v, str):
+                    nv = self._rewrite_path_value(v, old_rel, new_rel)
+                    if nv != v:
+                        obj[k] = nv
+                        hit = True
+                elif self._rewrite_path_refs_in_obj(v, old_rel, new_rel):
+                    hit = True
+        elif isinstance(obj, list):
+            for i, v in enumerate(obj):
+                if isinstance(v, str):
+                    nv = self._rewrite_path_value(v, old_rel, new_rel)
+                    if nv != v:
+                        obj[i] = nv
+                        hit = True
+                elif self._rewrite_path_refs_in_obj(v, old_rel, new_rel):
+                    hit = True
+        return hit
+
+    def replace_card_path_refs(self, old_rel: str, new_rel: str) -> int:
+        """文件/目录移动后，把所有 .card 里指向 old_rel 的引用改成 new_rel，返回改动的卡牌数"""
+        if not old_rel or not new_rel or old_rel == new_rel:
+            return 0
+        changed = 0
+        for root, dirs, files in os.walk(self.workspace_path):
+            dirs[:] = [d for d in dirs if not d.startswith('.') and d not in ('.cache', 'node_modules')]
+            for fn in files:
+                if not fn.endswith('.card'):
+                    continue
+                abs_path = os.path.join(root, fn)
+                try:
+                    with open(abs_path, 'r', encoding='utf-8') as f:
+                        data = json.load(f)
+                except Exception:
+                    continue
+                if not self._rewrite_path_refs_in_obj(data, old_rel, new_rel):
+                    continue
+                try:
+                    with open(abs_path, 'w', encoding='utf-8') as f:
+                        json.dump(data, f, ensure_ascii=False, indent=1)
+                    self._remove_from_cache(self._get_relative_path(abs_path))
+                    changed += 1
+                except Exception as e:
+                    print(f"改写路径引用失败 {abs_path}: {e}")
+        return changed
+
+    def repair_workspace_path_refs(self, overrides=None) -> Dict[str, Any]:
+        """全量扫描：找出失效的路径引用，按「同名文件」重新定位。
+
+        用于用户在工作区外（资源管理器里）挪动/重命名文件之后，或是工作区刚被导入时。
+        找不到唯一同名文件的引用保持原样，并作为 unresolved 返回，供前端提示。
+        """
+        logs: List[str] = []
+        by_name: Dict[str, List[str]] = {}
+        cards: List[tuple] = []
+        for root, dirs, files in os.walk(self.workspace_path):
+            dirs[:] = [d for d in dirs if not d.startswith('.') and d not in ('.cache', 'node_modules')]
+            for fn in files:
+                if not fn.endswith('.card'):
+                    continue
+                abs_path = os.path.join(root, fn)
+                rel = self._get_relative_path(abs_path).replace('\\', '/')
+                by_name.setdefault(fn, []).append(rel)
+                cards.append((abs_path, rel))
+
+        def resolve(stale: str) -> Optional[str]:
+            if os.path.exists(self._get_absolute_path(stale)):
+                return stale
+            cands = by_name.get(os.path.basename(stale)) or []
+            return cands[0] if len(cands) == 1 else None
+
+        fixed_files = 0
+        fixed_refs = 0
+        unresolved: List[Dict[str, str]] = []
+
+        def walk(obj, owner: str):
+            nonlocal fixed_refs
+            hit = False
+            if isinstance(obj, dict):
+                for k, v in list(obj.items()):
+                    if isinstance(v, str) and v.endswith('.card'):
+                        new = resolve(v)
+                        if new is None:
+                            unresolved.append({'card': owner, 'field': k, 'path': v})
+                        elif new != v:
+                            obj[k] = new
+                            fixed_refs += 1
+                            logs.append(f"  {owner} {k}: {v} -> {new}")
+                            hit = True
+                    elif walk(v, owner):
+                        hit = True
+            elif isinstance(obj, list):
+                for i, v in enumerate(obj):
+                    if isinstance(v, str) and v.endswith('.card'):
+                        new = resolve(v)
+                        if new is None:
+                            unresolved.append({'card': owner, 'field': '[]', 'path': v})
+                        elif new != v:
+                            obj[i] = new
+                            fixed_refs += 1
+                            logs.append(f"  {owner} [].path: {v} -> {new}")
+                            hit = True
+                    elif walk(v, owner):
+                        hit = True
+            return hit
+
+        for abs_path, rel in cards:
+            try:
+                with open(abs_path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+            except Exception:
+                continue
+            if not walk(data, os.path.basename(rel)):
+                continue
+            if overrides is not None:
+                # 导出时只修复内存副本，显式执行工作区修复时才落盘。
+                overrides[rel] = data
+                fixed_files += 1
+                continue
+            try:
+                with open(abs_path, 'w', encoding='utf-8') as f:
+                    json.dump(data, f, ensure_ascii=False, indent=1)
+                self._remove_from_cache(rel)
+                fixed_files += 1
+            except Exception as e:
+                logs.append(f"  写回失败 {rel}: {e}")
+
+        logs.insert(0, f"路径引用修复：{fixed_files} 张卡牌 / {fixed_refs} 处引用已更新"
+                       + (f"，{len(unresolved)} 处无法定位" if unresolved else ""))
+        return {
+            'success': True,
+            'fixed_files': fixed_files,
+            'fixed_refs': fixed_refs,
+            'unresolved': unresolved,
+            'logs': logs,
+        }
 
     def rename_item(self, old_path: str, new_name: str) -> bool:
         """重命名文件或目录"""
@@ -1187,6 +1348,13 @@ class WorkspaceManager:
                 self._rename_directory_in_cache(old_path, new_relative_path)
 
             os.rename(abs_old_path, new_path)
+            # 移动/重命名后，自动把其它卡牌里指向旧路径的引用改过来
+            try:
+                n = self.replace_card_path_refs(old_path, new_relative_path)
+                if n:
+                    print(f"已更新 {n} 张卡牌里的路径引用（{old_path} -> {new_relative_path}）")
+            except Exception as e:
+                print(f"更新路径引用失败（不影响重命名本身）: {e}")
             return True
 
         except Exception as e:
@@ -1540,9 +1708,8 @@ class WorkspaceManager:
 
             # 检测卡牌语言
             language = json_data.get('language', 'zh')
-            self.font_manager.set_lang(language)
-
             with self.card_lock:
+                self.font_manager.set_lang(language)
                 # 调用process_card_json生成卡牌
                 if silence:
                     card = self.creator.create_card_bottom_map(
@@ -1555,19 +1722,10 @@ class WorkspaceManager:
                         picture_path=self.get_card_base64(json_data)
                     )
 
-            # 检测是否有遭遇组
-            encounter_group = json_data.get('encounter_group', None)
-            encounter_groups_dir = self.config.get('encounter_groups_dir', None)
-            if encounter_group and encounter_groups_dir:
-                # 获取遭遇组图片路径
-                encounter_group_picture_path = self._get_absolute_path(
-                    os.path.join(encounter_groups_dir, encounter_group + '.png')
-                )
-                print(f"获取遭遇组图片路径: {encounter_group_picture_path}")
-                # 检查路径是否存在
-                if os.path.exists(encounter_group_picture_path):
-                    with Image.open(encounter_group_picture_path) as encounter_img:
-                        card.set_encounter_icon(encounter_img.copy())
+            icons = IconStore(self)
+            encounter, layout = icons.load('encounter', json_data)
+            if encounter:
+                card.set_encounter_icon(encounter, layout=layout)
 
             # 画页脚
             illustrator = ""
@@ -1582,19 +1740,11 @@ class WorkspaceManager:
 
                 encounter_group_number = json_data.get('encounter_group_number', '')
                 card_number = json_data.get('card_number', '')
-            # 调查员小卡为纯图片卡牌，不绘制页脚信息
-            if card_type != '调查员小卡':
+            # 两种小卡均无标准页脚区。
+            if card_type not in ('调查员小卡', '遭遇小卡') and not json_data.get('hide_footer'):
                 # 画图标
-                footer_icon_name = json_data.get('footer_icon_path', '')
-                if not footer_icon_name:
-                    footer_icon_name = self.config.get('footer_icon_dir', '')
                 footer_icon_font_value = json_data.get('footer_icon_font', '') or None
-                footer_icon = None
-                if not footer_icon_font_value and footer_icon_name:
-                    footer_icon_path = self._get_absolute_path(footer_icon_name)
-                    if os.path.exists(footer_icon_path):
-                        with Image.open(footer_icon_path) as icon_img:
-                            footer_icon = icon_img.copy()
+                footer_icon, footer_layout, pack = icons.load_with_symbol('footer', json_data)
 
                 footer_effects = None
                 footer_opacity = None
@@ -1616,6 +1766,8 @@ class WorkspaceManager:
                     card_number,
                     footer_icon=footer_icon if not footer_icon_font_value else None,
                     footer_icon_font=footer_icon_font_value if footer_icon_font_value else None,
+                    footer_icon_layout=footer_layout,
+                    footer_pack=pack,
                     footer_effects=footer_effects,
                     footer_opacity=footer_opacity,
                     footer_font_color=footer_font_color
@@ -1647,7 +1799,7 @@ class WorkspaceManager:
                 return None
 
             # 获取背面数据
-            back_json_data = json_data.get('back', {})
+            back_json_data = dict(json_data.get('back') or {})
             if not back_json_data:
                 print("双面卡牌缺少背面数据")
                 return {
@@ -1666,24 +1818,9 @@ class WorkspaceManager:
             # 标记背面，确保适配器可判定对侧名称来源
             back_json_data['is_back'] = True
 
-            # 在生成背面卡牌前，处理共享正面插画与设置
-            try:
-                share_flag = back_json_data.get('share_front_picture', 0)
-                if isinstance(share_flag, str):
-                    share_flag = 1 if share_flag == '1' else 0
-                if share_flag:
-                    # 复制插画与插画布局设置
-                    if 'picture_base64' in json_data and json_data.get('picture_base64'):
-                        back_json_data['picture_base64'] = json_data.get('picture_base64')
-                    if 'picture_layout' in json_data and json_data.get('picture_layout'):
-                        back_json_data['picture_layout'] = json_data.get('picture_layout')
-                    # 默认将背面标记为背面
-                    back_json_data['is_back'] = True
-                    # 若未设置滤镜，默认黑白
-                    if 'image_filter' not in back_json_data or not back_json_data.get('image_filter'):
-                        back_json_data['image_filter'] = 'grayscale'
-            except Exception:
-                pass
+            if back_json_data.get('share_front_picture') in (1, '1'):
+                from bin.shared_picture import inherit_picture
+                inherit_picture(json_data, back_json_data)
 
             # 生成背面卡牌
             back_card = self.generate_card_image(back_json_data, silence)
@@ -1827,7 +1964,8 @@ class WorkspaceManager:
 
     def save_card_image_enhanced(self, json_data: Dict[str, Any], filename: str,
                                  parent_path: Optional[str] = None, export_format: str = 'JPG',
-                                 quality: int = 95, rotate_landscape: bool = False) -> Dict[str, Any]:
+                                 quality: int = 95, rotate_landscape: bool = False,
+                                 watermark: Optional[Watermark] = None) -> Dict[str, Any]:
         """
         保存卡图到文件（增强版：支持双面卡牌、格式选择、质量设置和横向图片旋转）
 
@@ -1871,15 +2009,16 @@ class WorkspaceManager:
                     if not (item_card and item_card.image):
                         # 如果图片不存在则跳过
                         continue
+                    image = watermark.apply(item_card.image, side == 'back') if watermark else item_card.image
                     side_filename = f"{filename}_{side}.{export_format.lower()}"
                     if rotate_landscape:
                         # 启动横向图片处理
-                        width, height = item_card.image.size
+                        width, height = image.size
                         if width > height:
                             # 横向保留一份源文件
                             original_side_filename = f"{filename}_{side}_original.{export_format.lower()}"
                             front_path = self._save_single_image(
-                                item_card.image, original_side_filename, parent_path, export_format, quality, False
+                                image, original_side_filename, parent_path, export_format, quality, False
                             )
                             if front_path:
                                 saved_files.append(front_path)
@@ -1888,7 +2027,7 @@ class WorkspaceManager:
                         json_data_side = json_data
                         if side == 'back':
                             json_data_side = json_data.get('back', {})
-                        card_thumbnail = self._generate_thumbnail(json_data_side, item_card.image)
+                        card_thumbnail = self._generate_thumbnail(json_data_side, image)
                         side_thumbnail_filename = f"{filename}_{side}_thumbnail.jpg"
                         front_path = self._save_single_image(
                             card_thumbnail.image, side_thumbnail_filename, parent_path, 'JPG', 60, False
@@ -1899,7 +2038,7 @@ class WorkspaceManager:
                         pass
                     # 正常处理
                     front_path = self._save_single_image(
-                        item_card.image, side_filename, parent_path, export_format, quality, rotate_landscape
+                        image, side_filename, parent_path, export_format, quality, rotate_landscape
                     )
                     if front_path:
                         saved_files.append(front_path)
@@ -1926,7 +2065,7 @@ class WorkspaceManager:
                 # 保存
                 final_filename = f"{filename}.{export_format.lower()}"
                 save_path = self._save_single_image(
-                    front_card.image, final_filename, parent_path, export_format, quality, False
+                    watermark.apply(front_card.image) if watermark else front_card.image, final_filename, parent_path, export_format, quality, False
                 )
                 if save_path:
                     result['front_url'] = save_path
@@ -1935,7 +2074,7 @@ class WorkspaceManager:
                     return result
                 final_filename = f"{filename}_box.{export_format.lower()}"
                 save_path = self._save_single_image(
-                    back_card.image, final_filename, parent_path, export_format, quality, False
+                    watermark.apply(back_card.image, True) if watermark else back_card.image, final_filename, parent_path, export_format, quality, False
                 )
                 if save_path:
                     result['back_url'] = save_path
@@ -1953,10 +2092,11 @@ class WorkspaceManager:
                 # 保存单面图片
                 final_filename = f"{filename}.{export_format.lower()}"
                 save_path = self._save_single_image(
-                    card.image, final_filename, parent_path, export_format, quality, rotate_landscape
+                    watermark.apply(card.image) if watermark else card.image, final_filename, parent_path, export_format, quality, rotate_landscape
                 )
                 if save_path:
                     saved_files.append(save_path)
+                    result['front_url'] = result['original_front_url'] = save_path
 
                 print("单面卡牌保存完成")
 
@@ -2015,6 +2155,11 @@ class WorkspaceManager:
                 if image.mode != 'RGB':
                     image = image.convert('RGB')
                 image.save(save_path, format='JPEG', quality=quality, optimize=True)
+            elif export_format == 'AVIF':
+                # AVIF格式（供 ArkhamHorror 卡图服务使用）
+                if image.mode != 'RGB':
+                    image = image.convert('RGB')
+                image.save(save_path, format='AVIF', quality=quality)
             else:
                 # PNG格式保持透明通道
                 image.save(save_path, format='PNG', optimize=True)
@@ -2252,42 +2397,10 @@ class WorkspaceManager:
             return False
 
     def get_encounter_groups(self) -> List[str]:
-        """获取遭遇组列表"""
-        try:
-            # 获取配置
-            config = self.config
-            encounter_dir = config.get('encounter_groups_dir', '')
-
-            if not encounter_dir:
-                print("配置中未设置遭遇组目录")
-                return []
-
-            # 构建遭遇组目录的绝对路径
-            encounter_path = self._get_absolute_path(encounter_dir)
-
-            if not os.path.exists(encounter_path):
-                print(f"遭遇组目录不存在: {encounter_dir}")
-                return []
-
-            if not os.path.isdir(encounter_path):
-                print(f"指定路径不是目录: {encounter_dir}")
-                return []
-
-            # 搜索所有png图片文件
-            encounter_groups = []
-            for file in os.listdir(encounter_path):
-                if file.lower().endswith('.png'):
-                    # 去掉扩展名
-                    name = os.path.splitext(file)[0]
-                    encounter_groups.append(name)
-
-            # 按名称排序
-            encounter_groups.sort()
-            return encounter_groups
-
-        except Exception as e:
-            print(f"获取遭遇组列表失败: {e}")
+        """按名称引用，保留旧卡牌中的无扩展名写法。"""
+        if not self.config.get('encounter_groups_dir'):
             return []
+        return sorted(IconStore(self).choices('encounter'))
 
     def export_deck_image(self, deck_name: str, export_format: str = 'PNG', quality: int = 95) -> bool:
         """
@@ -2891,8 +3004,19 @@ class WorkspaceManager:
             with open(package_path, 'r', encoding='utf-8') as f:
                 content_package_data = json.load(f)
 
+            # 导出前自愈一次：工作区被挪动过时，卡牌里的路径引用可能已失效
+            # （signature_base / signatures[].path / custom.bind.path）
+            overrides = {}
+            try:
+                fixed = self.repair_workspace_path_refs(overrides)
+                if fixed.get('fixed_files'):
+                    print(fixed['logs'][0] if fixed.get('logs') else '路径引用已修复')
+            except Exception as e:
+                print(f"路径引用修复失败（继续导出）: {e}")
+
             # 创建内容包管理器并导出
-            manager = ContentPackageManager(content_package_data, self)
+            manager = ContentPackageManager(content_package_data, self, package_relative_path)
+            manager.reference_overrides = overrides
             result = manager.export_to_tts()
 
             if not result.get("success"):
@@ -2957,6 +3081,7 @@ class WorkspaceManager:
         Args:
             package_relative_path: 内容包文件的相对路径
             output_path: 可选的输出文件路径
+            export_avif: 是否同时导出 AVIF 卡图（False = 只导出 JSON）
 
         Returns:
             dict: 包含成功状态、数据和日志信息的字典
@@ -2983,7 +3108,7 @@ class WorkspaceManager:
                 content_package_data = json.load(f)
 
             # 创建内容包管理器并导出
-            manager = ContentPackageManager(content_package_data, self)
+            manager = ContentPackageManager(content_package_data, self, package_relative_path)
             result = manager.export_to_arkhamdb(output_path)
 
             if not result.get("success"):
@@ -3002,6 +3127,139 @@ class WorkspaceManager:
                 "logs": [error_msg],
                 "error": str(e)
             }
+
+    def export_content_package_to_arkhambuild(self, package_relative_path: str, output_path: str = None,
+                                             export_avif: bool = True) -> Dict[str, Any]:
+        """
+        导出内容包到 arkham.build 自定义内容 JSON 格式
+
+        Args:
+            package_relative_path: 内容包文件的相对路径
+            output_path: 可选的输出文件路径
+            export_avif: 是否同时导出 AVIF 卡图（False = 只导出 JSON）
+
+        Returns:
+            dict: 包含成功状态、数据和日志信息的字典
+        """
+        try:
+            # 确保路径在工作空间内
+            if not self._is_path_in_workspace(package_relative_path):
+                return {
+                    "success": False,
+                    "logs": [f"内容包路径不在工作空间内: {package_relative_path}"],
+                    "error": "路径安全检查失败"
+                }
+
+            # 读取内容包文件
+            package_path = self._get_absolute_path(package_relative_path)
+            if not os.path.exists(package_path):
+                return {
+                    "success": False,
+                    "logs": [f"内容包文件不存在: {package_relative_path}"],
+                    "error": "文件不存在"
+                }
+
+            with open(package_path, 'r', encoding='utf-8') as f:
+                content_package_data = json.load(f)
+
+            # 创建内容包管理器并导出
+            manager = ContentPackageManager(content_package_data, self, package_relative_path)
+            result = manager.export_to_arkhambuild(output_path, export_avif=export_avif)
+
+            if not result.get("success"):
+                return result
+
+            # 添加额外的成功日志
+            result["logs"].append("arkham.build 自定义内容导出完成")
+
+            return result
+
+        except Exception as e:
+            error_msg = f"导出内容包到arkham.build失败: {e}"
+            print(error_msg)
+            return {
+                "success": False,
+                "logs": [error_msg],
+                "error": str(e)
+            }
+
+    def export_content_package_avif(self, package_relative_path: str, output_dir: str = 'avif_cards') -> Dict[str, Any]:
+        """
+        导出内容包所有卡图为 AVIF（供 ArkhamHorror 卡图服务使用）
+
+        Args:
+            package_relative_path: 内容包文件的相对路径
+            output_dir: 输出目录（工作区内相对路径），默认 avif_cards
+
+        Returns:
+            dict: 包含成功状态、保存文件列表和日志
+        """
+        try:
+            if not self._is_path_in_workspace(package_relative_path):
+                return {"success": False, "logs": [f"内容包路径不在工作空间内: {package_relative_path}"], "error": "路径安全检查失败"}
+
+            package_path = self._get_absolute_path(package_relative_path)
+            if not os.path.exists(package_path):
+                return {"success": False, "logs": [f"内容包文件不存在: {package_relative_path}"], "error": "文件不存在"}
+
+            with open(package_path, 'r', encoding='utf-8') as f:
+                content_package_data = json.load(f)
+
+            manager = ContentPackageManager(content_package_data, self, package_relative_path)
+            return manager.export_avif_cards(output_dir)
+
+        except Exception as e:
+            error_msg = f"导出内容包AVIF失败: {e}"
+            print(error_msg)
+            return {"success": False, "logs": [error_msg], "error": str(e)}
+
+    def find_packages_for_card(self, card_filename: str) -> List[Dict[str, Any]]:
+        """扫描工作区所有 .pack，返回包含该卡牌的内容包（路径/名称/code/slug）"""
+        results: List[Dict[str, Any]] = []
+        if not card_filename:
+            return results
+        try:
+            for root, dirs, files in os.walk(self.workspace_path):
+                dirs[:] = [d for d in dirs if not d.startswith('.') and d not in ('.cache', 'node_modules')]
+                for f in files:
+                    if not f.endswith('.pack'):
+                        continue
+                    pack_path = os.path.join(root, f)
+                    rel = os.path.relpath(pack_path, self.workspace_path).replace('\\', '/')
+                    try:
+                        with open(pack_path, 'r', encoding='utf-8') as fh:
+                            data = json.load(fh)
+                        cards = data.get('cards', [])
+                        if any(isinstance(c, dict) and c.get('filename') == card_filename for c in cards):
+                            meta = data.get('meta', {}) or {}
+                            results.append({
+                                'path': rel,
+                                'name': meta.get('name', f),
+                                'code': meta.get('code', ''),
+                                'slug': meta.get('slug', ''),
+                            })
+                    except Exception:
+                        continue
+        except Exception as e:
+            logger_manager.error(f"扫描内容包失败: {e}")
+        return results
+
+    def regenerate_content_package_build_codes(self, package_relative_path: str) -> Dict[str, Any]:
+        """按 slug + 现有 card_number 重新生成内容包内的 build_code"""
+        try:
+            if not self._is_path_in_workspace(package_relative_path):
+                return {"success": False, "logs": [f"内容包路径不在工作空间内: {package_relative_path}"], "error": "路径安全检查失败"}
+            package_path = self._get_absolute_path(package_relative_path)
+            if not os.path.exists(package_path):
+                return {"success": False, "logs": [f"内容包文件不存在: {package_relative_path}"], "error": "文件不存在"}
+            with open(package_path, 'r', encoding='utf-8') as f:
+                content_package_data = json.load(f)
+            manager = ContentPackageManager(content_package_data, self, package_relative_path)
+            return manager.regenerate_build_codes()
+        except Exception as e:
+            error_msg = f"重新生成 build_code 失败: {e}"
+            print(error_msg)
+            return {"success": False, "logs": [error_msg], "error": str(e)}
 
     def get_content_package(self, package_relative_path: str) -> Optional['ContentPackageManager']:
         """
@@ -3037,7 +3295,7 @@ class WorkspaceManager:
                 content_package_data = json.load(f)
 
             # 创建并返回ContentPackageManager对象
-            manager = ContentPackageManager(content_package_data, self)
+            manager = ContentPackageManager(content_package_data, self, package_relative_path)
             logger_manager.info(f"成功创建内容包管理器: {package_relative_path}")
             return manager
 

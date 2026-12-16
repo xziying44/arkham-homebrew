@@ -8,6 +8,10 @@
 4. 卡牌序号计算
 """
 
+import os
+import subprocess
+import sys
+from datetime import datetime
 from typing import List, Dict, Any
 
 
@@ -26,26 +30,80 @@ CARD_TYPE_ORDER = {
     '故事卡': 10,
 }
 
-PLAYER_CARD_TYPES = {
-    '调查员',
-    '调查员背面',
-    '调查员小卡',
-    '支援卡',
-    '事件卡',
-    '技能卡',
-    '大画-支援卡',
-    '大画-事件卡',
-    '大画-技能卡',
-    '定制卡',
-}
+DEFAULT_SORT = ('class', 'type', 'level')
+SORT_FIELDS = {'class', 'type', 'created', 'level', 'name'}
+
+
+def parse_sort(options):
+    """未配置时按职阶、类型、等级排序，保留包内相同键的原始次序。"""
+    if options is None:
+        options = {}
+    if not isinstance(options, dict):
+        raise ValueError('无效的排序配置')
+    keys = options.get('keys', list(DEFAULT_SORT))
+    if (not isinstance(keys, list) or not keys or
+            any(not isinstance(k, str) or k not in SORT_FIELDS for k in keys) or
+            len(set(keys)) != len(keys)):
+        raise ValueError('排序条件不能为空、重复或包含未知字段')
+    descending = options.get('newest_first', False)
+    linked = options.get('keep_related', True)
+    if not isinstance(descending, bool) or not isinstance(linked, bool):
+        raise ValueError('排序选项格式不正确')
+    return keys, descending, linked
+
+
+def file_birth_times(paths):
+    """返回文件系统创建时间。Linux ctime 是元数据变更时间，不能用作创建时间。"""
+    times = {}
+    if sys.platform.startswith('linux'):
+        # Python 在 Linux 上没有 st_birthtime，批量调用 GNU stat 读取 statx btime。
+        for i in range(0, len(paths), 128):
+            batch = paths[i:i + 128]
+            try:
+                result = subprocess.run(
+                    ['stat', '-c', '%.9W', '--', *batch], capture_output=True, text=True,
+                    timeout=5, env={**os.environ, 'LC_ALL': 'C'}, check=True)
+                for path, value in zip(batch, result.stdout.splitlines()):
+                    timestamp = float(value)
+                    if timestamp > 0:
+                        times[path] = timestamp
+            except (OSError, ValueError, subprocess.SubprocessError):
+                continue
+    else:
+        for path in paths:
+            try:
+                info = os.stat(path)
+                stamp = getattr(info, 'st_birthtime', None)
+                if stamp is None and os.name == 'nt':
+                    stamp = info.st_ctime
+                if stamp:
+                    times[path] = stamp
+            except OSError:
+                continue
+    return times
+
+
+def stored_creation_time(value):
+    """无文件创建时间时兼容旧卡的 ISO 日期和秒、毫秒时间戳。"""
+    try:
+        text = str(value).strip()
+        if text.replace('.', '', 1).isdigit():
+            seconds = float(text)
+            if 0 < seconds < 1e14:
+                return seconds / 1000 if seconds >= 1e11 else seconds
+            return None
+        return datetime.fromisoformat(text.replace('Z', '+00:00')).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return None
+
 
 PLAYER_CLASS_ORDER = {
-    '守护者': 0,
+    '守护者': 0, '守卫者': 0,
     '探求者': 1,
     '潜修者': 2,
     '流浪者': 3,
-    '生存者': 4,
-    '多职阶': 10,
+    '生存者': 4, '求生者': 4,
+    '多职阶': 1000,
     '中立': 11,
     '弱点': 12,
 }
@@ -82,11 +140,6 @@ def get_card_type_priority(card_type: str) -> int:
     """
     normalized_type = normalize_card_type_for_sort(card_type)
     return CARD_TYPE_ORDER.get(normalized_type, 999)  # 其他类型排在最后
-
-
-def is_player_card(card: Dict[str, Any]) -> bool:
-    """判断是否为玩家卡。"""
-    return card.get('type', '') in PLAYER_CARD_TYPES
 
 
 def get_player_class_priority(card_class: str) -> int:
@@ -171,11 +224,13 @@ def resolve_related_card_filename(reference: Any, reference_map: Dict[str, str])
 def build_player_card_relations(cards: List[Dict[str, Any]]) -> tuple[Dict[str, str], Dict[str, str], Dict[str, int]]:
     """构建签名卡和 Bonded 卡的父子关系。"""
     reference_map = build_card_reference_map(cards)
+    investigators = {normalize_card_path(c.get('filename')) for c in cards if c.get('type') == '调查员'}
     signature_parent_map: Dict[str, str] = {}
     child_relation_map: Dict[str, str] = {}
     child_order_map: Dict[str, int] = {}
 
-    for card in cards:
+    # 共用签名卡优先归属普通调查员，避免平行调查员重复带入同一张卡。
+    for card in sorted(cards, key=lambda c: bool(c.get('duplicate_of'))):
         filename = normalize_card_path(card.get('filename', ''))
         if not filename or card.get('type') != '调查员':
             continue
@@ -189,7 +244,7 @@ def build_player_card_relations(cards: List[Dict[str, Any]]) -> tuple[Dict[str, 
             if not isinstance(item, dict):
                 continue
             child_filename = resolve_related_card_filename(item.get('path'), reference_map)
-            if not child_filename or child_filename == filename:
+            if not child_filename or child_filename in investigators or child_filename in signature_parent_map:
                 continue
             signature_parent_map[child_filename] = filename
             child_relation_map[child_filename] = 'signature'
@@ -205,7 +260,14 @@ def build_player_card_relations(cards: List[Dict[str, Any]]) -> tuple[Dict[str, 
     )
     for card in cards:
         child_filename = normalize_card_path(card.get('filename', ''))
-        if not child_filename or child_filename in parent_map:
+        if not child_filename or child_filename in parent_map or card.get('type') == '调查员':
+            continue
+
+        base = resolve_related_card_filename(card.get('signature_base'), reference_map)
+        if base and base != child_filename:
+            parent_map[child_filename] = base
+            child_relation_map[child_filename] = 'variant'
+            child_order_map[child_filename] = 0
             continue
 
         for key in bonded_reference_keys:
@@ -220,88 +282,58 @@ def build_player_card_relations(cards: List[Dict[str, Any]]) -> tuple[Dict[str, 
     return parent_map, child_relation_map, child_order_map
 
 
-def sort_non_player_cards(cards: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """非玩家卡沿用既有类型排序，并补充稳定次序。"""
-    return sorted(
-        cards,
-        key=lambda card: (
-            get_card_type_priority(card.get('type', '')),
-            str(card.get('name', '')),
-            normalize_card_path(card.get('filename', '')),
-        )
-    )
+def sort_cards_in_group(cards, sort_options=None, group_rank=None):
+    """仅将用户指定的排序条件用于主卡。关联卡按主卡位置整体移动。"""
+    keys, newest_first, keep_related = parse_sort(sort_options)
 
+    def sort_key(card):
+        stamp = card.get('file_created')
+        values = {
+            'class': get_player_class_priority(card.get('class')),
+            'type': get_card_type_priority(card.get('type')),
+            'level': get_card_level_for_sort(card),
+            'name': str(card.get('name') or '').casefold(),
+            'created': (stamp is None, (-1 if newest_first else 1) * (stamp or 0)),
+        }
+        return tuple(values[k] for k in keys)
 
-def sort_player_cards(cards: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """按玩家卡规则排序，并将签名卡 / Bonded 卡挂到父卡后面。"""
-    if not cards:
-        return []
+    def root_key(card):
+        # 调查员优先级高于职阶、遭遇组和全部可选排序条件。
+        if card.get('type') == '调查员':
+            return (0, 0, sort_key(card))
+        return (1, group_rank(card) if group_rank else 0, sort_key(card))
 
-    cards_by_filename = {
-        normalize_card_path(card.get('filename', '')): card
-        for card in cards
-        if normalize_card_path(card.get('filename', ''))
-    }
-    parent_map, child_relation_map, child_order_map = build_player_card_relations(cards)
-    children_map: Dict[str, List[str]] = {}
-    for child_filename, parent_filename in parent_map.items():
-        if parent_filename not in cards_by_filename or child_filename not in cards_by_filename:
-            continue
-        children_map.setdefault(parent_filename, []).append(child_filename)
+    ordered = sorted(cards, key=root_key)
+    parents, relations, child_order = build_player_card_relations(cards)
+    if not keep_related:
+        parents = {child: parent for child, parent in parents.items() if relations[child] != 'bonded'}
+    by_path = {normalize_card_path(c['filename']): c for c in cards}
+    children = {}
+    for child, parent in parents.items():
+        children.setdefault(parent, []).append(child)
 
-    def root_sort_key(filename: str) -> tuple:
-        card = cards_by_filename[filename]
-        return (
-            get_player_class_priority(card.get('class', '')),
-            0 if card.get('type') == '调查员' else 1,
-            get_card_level_for_sort(card),
-            get_card_type_priority(card.get('type', '')),
-            str(card.get('name', '')),
-            filename,
-        )
+    def child_key(path):
+        card = by_path[path]
+        return (relations[path] == 'bonded', get_card_type_priority(card.get('type')),
+                child_order[path], sort_key(card))
 
-    def child_sort_key(filename: str) -> tuple:
-        card = cards_by_filename[filename]
-        relation = child_relation_map.get(filename, '')
-        if relation == 'signature':
-            return (
-                0,
-                get_card_type_priority(card.get('type', '')),
-                get_card_level_for_sort(card),
-                child_order_map.get(filename, 999),
-                str(card.get('name', '')),
-                filename,
-            )
-
-        return (
-            1,
-            get_card_level_for_sort(card),
-            get_card_type_priority(card.get('type', '')),
-            str(card.get('name', '')),
-            filename,
-        )
-
-    def expand_children(parent_filename: str) -> List[str]:
-        result = []
-        direct_children = sorted(children_map.get(parent_filename, []), key=child_sort_key)
-        for child_filename in direct_children:
-            result.append(child_filename)
-            result.extend(expand_children(child_filename))
-        return result
-
-    root_filenames = [
-        filename
-        for filename in cards_by_filename
-        if filename not in parent_map
-    ]
-    sorted_root_filenames = sorted(root_filenames, key=root_sort_key)
-
+    # 检测循环绑定，避免排序时漏掉整组卡牌。
     result = []
-    for root_filename in sorted_root_filenames:
-        result.append(cards_by_filename[root_filename])
-        for child_filename in expand_children(root_filename):
-            result.append(cards_by_filename[child_filename])
-
+    seen = set()
+    for card in ordered:
+        root = normalize_card_path(card['filename'])
+        if root in parents:
+            continue
+        stack = [root]
+        while stack:
+            path = stack.pop()
+            if path in seen:
+                raise ValueError(f'卡牌路径重复：{path}')
+            seen.add(path)
+            result.append(by_path[path])
+            stack.extend(sorted(children.get(path, []), key=child_key, reverse=True))
+    if len(result) != len(cards):
+        raise ValueError('存在循环绑定或重复路径，请检查签名卡和关联卡')
     return result
 
 
@@ -331,43 +363,6 @@ def group_cards_by_encounter(cards: List[Dict[str, Any]], encounter_sets: List[D
             groups[encounter_group].append(card)
 
     return groups
-
-
-def sort_cards_in_group(cards: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """
-    对一个组内的卡牌按类型排序
-
-    Args:
-        cards: 卡牌列表
-
-    Returns:
-        List: 排序后的卡牌列表
-    """
-    cards_by_filename = {
-        normalize_card_path(card.get('filename', '')): card
-        for card in cards
-        if normalize_card_path(card.get('filename', ''))
-    }
-    parent_map, _, _ = build_player_card_relations(cards)
-    attached_card_filenames = {
-        child_filename
-        for child_filename, parent_filename in parent_map.items()
-        if parent_filename in cards_by_filename and is_player_card(cards_by_filename[parent_filename])
-    }
-
-    player_cards = [
-        card for card in cards
-        if is_player_card(card) or normalize_card_path(card.get('filename', '')) in attached_card_filenames
-    ]
-    non_player_cards = [
-        card for card in cards
-        if not is_player_card(card) and normalize_card_path(card.get('filename', '')) not in attached_card_filenames
-    ]
-
-    if not player_cards:
-        return sort_non_player_cards(non_player_cards)
-
-    return sort_player_cards(player_cards) + sort_non_player_cards(non_player_cards)
 
 
 def sort_encounter_groups(encounter_sets: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -448,7 +443,8 @@ def generate_numbering_plan(
     no_encounter_position: str = 'before',  # 'before' 或 'after'
     start_number: int = 1,
     footer_copyright: str = '',
-    footer_icon_path: str = ''
+    footer_icon_path: str = '',
+    sort_options=None
 ) -> List[Dict[str, Any]]:
     """
     生成卡牌编号方案
@@ -479,36 +475,18 @@ def generate_numbering_plan(
         if card.get('type') != '调查员小卡'
     ]
 
-    # 1. 分组
-    grouped_cards = group_cards_by_encounter(cards_data, encounter_sets)
+    # 先在全包解析归属，避免分组截断调查员和签名卡之间的关联。
+    ranks = {group['name']: i for i, group in enumerate(sort_encounter_groups(encounter_sets))}
+    ungrouped = -1 if no_encounter_position == 'before' else len(encounter_sets)
+    all_sorted_cards = sort_cards_in_group(
+        cards_data, sort_options, lambda card: ranks.get(card.get('encounter_group'), ungrouped)
+    )
 
-    # 2. 对遭遇组排序
-    sorted_encounter_sets = sort_encounter_groups(encounter_sets)
-
-    # 3. 对每个组内的卡牌排序
-    for group_name in grouped_cards:
-        grouped_cards[group_name] = sort_cards_in_group(grouped_cards[group_name])
-
-    # 4. 按照指定顺序合并所有卡牌
-    all_sorted_cards = []
-
-    # 无遭遇组卡牌
-    no_encounter_cards = grouped_cards['_no_encounter']
-
-    # 有遭遇组的卡牌
-    encounter_cards = []
-    for encounter_set in sorted_encounter_sets:
-        encounter_name = encounter_set['name']
-        if encounter_name in grouped_cards and grouped_cards[encounter_name]:
-            # 计算遭遇组编号
-            cards_with_encounter_num = calculate_encounter_group_number(grouped_cards[encounter_name])
-            encounter_cards.extend(cards_with_encounter_num)
-
-    # 根据位置合并
-    if no_encounter_position == 'before':
-        all_sorted_cards = no_encounter_cards + encounter_cards
-    else:
-        all_sorted_cards = encounter_cards + no_encounter_cards
+    # 依据最终顺序计算组内号码，保留被提前的签名卡在原遭遇组中的份数。
+    groups = group_cards_by_encounter(all_sorted_cards, encounter_sets)
+    ranges = {card['filename']: card['encounter_group_number']
+              for name, group in groups.items() if name != '_no_encounter'
+              for card in calculate_encounter_group_number(group)}
 
     # 5. 分配卡牌序号
     all_sorted_cards = assign_card_numbers(all_sorted_cards, start_number)
@@ -521,8 +499,11 @@ def generate_numbering_plan(
             'name': card.get('name', ''),
             'type': card.get('type', ''),
             'class': card.get('class', ''),
+            'level': card.get('level'),
+            'file_created': card.get('file_created'),
+            'creation_source': card.get('creation_source'),
             'encounter_group': card.get('encounter_group', ''),
-            'encounter_group_number': card.get('encounter_group_number', ''),
+            'encounter_group_number': ranges.get(card['filename'], ''),
             'card_number': card.get('card_number', ''),
             'quantity': card.get('quantity', 1)
         }

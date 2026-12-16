@@ -15,6 +15,9 @@ from flask import Flask, jsonify, request, send_from_directory, Response
 
 from bin.config_directory_manager import config_dir_manager
 from bin.file_manager import QuickStart
+from bin.card_icons import IconStore, MAX_SVG, png_url
+from bin.watermark import Watermark, export_size
+from bin.card_templates import TemplateStore, TemplateError
 from bin.gitHub_image import GitHubImageHost
 from bin.logger import logger_manager
 from bin.workspace_manager import WorkspaceManager, ScanProgressTracker
@@ -215,6 +218,91 @@ def get_or_create_github_host():
 
 # ================= 快速开始相关接口 =================
 
+def _select_directory_with_tkinter(timeout: int = 300) -> Optional[str]:
+    """通过 tkinter 打开目录选择对话框。
+
+    无图形环境、未安装 Tk 共享库或对话框异常时抛出异常，由调用方降级到其他方式。
+    """
+    import tkinter as tk
+    from tkinter import filedialog
+
+    result_queue = queue.Queue()
+
+    def worker():
+        root = None
+        try:
+            root = tk.Tk()
+            root.withdraw()
+            root.lift()
+            root.attributes("-topmost", True)
+            directory = filedialog.askdirectory(
+                title="请选择目录 (调试模式)",
+                initialdir=os.getcwd()
+            )
+            result_queue.put(('success', directory))
+        except Exception as e:
+            logger_manager.exception("tkinter 目录选择对话框出错")
+            result_queue.put(('error', f"{type(e).__name__}: {e}"))
+        finally:
+            try:
+                if root is not None:
+                    root.destroy()
+            except Exception:
+                pass
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    thread.join(timeout=timeout)
+
+    if thread.is_alive():
+        raise TimeoutError("操作超时，请重试")
+
+    try:
+        status, result = result_queue.get_nowait()
+    except queue.Empty:
+        raise RuntimeError("未能获取选择结果")
+
+    if status != 'success':
+        raise RuntimeError(result)
+    return result or None
+
+
+def _select_directory_with_zenity(timeout: int = 300) -> Optional[str]:
+    """通过 zenity 打开系统目录选择对话框（Linux 桌面回退方案）。"""
+    import shutil
+    import subprocess
+
+    zenity = shutil.which('zenity')
+    if not zenity:
+        raise RuntimeError("zenity 未安装")
+
+    initial_dir = os.getcwd().rstrip(os.sep) + os.sep
+    command = [
+        zenity,
+        '--file-selection',
+        '--directory',
+        '--title=请选择工作目录',
+        f'--filename={initial_dir}',
+    ]
+
+    try:
+        completed = subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=timeout
+        )
+    except subprocess.TimeoutExpired:
+        raise TimeoutError("操作超时，请重试")
+
+    # zenity 退出码：0=确认，1=取消/关闭，5=超时
+    if completed.returncode == 0:
+        return completed.stdout.strip() or None
+    if completed.returncode in (1, 5):
+        return None
+    raise RuntimeError(completed.stderr.strip() or f"zenity 退出码 {completed.returncode}")
+
+
 @app.route('/api/select-directory', methods=['GET'])
 @handle_api_error
 def api_select_directory():
@@ -282,9 +370,7 @@ def api_select_directory():
         selected_dir = result[0] if result and len(result) > 0 else None
         return _handle_directory_selection(selected_dir)
     else:
-        # --- server 模式 (回退到 tkinter) ---
-        logger_manager.debug("使用 tkinter 模式打开目录选择对话框")
-
+        # --- server 模式：优先 tkinter，失败后回退 zenity ---
         if not selection_lock.acquire(blocking=False):
             logger_manager.warning("目录选择操作已在进行中")
             return jsonify(create_response(
@@ -293,45 +379,35 @@ def api_select_directory():
             )), 409
         try:
             is_selecting = True
-            result_queue = queue.Queue()
-
-            def worker():
-                import tkinter as tk
-                from tkinter import filedialog
-                root = tk.Tk()
-                root.withdraw()
-                root.lift()
-                root.attributes("-topmost", True)
-                try:
-                    directory = filedialog.askdirectory(
-                        title="请选择目录 (调试模式)",
-                        initialdir=os.getcwd()
-                    )
-                    result_queue.put(('success', directory))
-                except Exception as e:
-                    logger_manager.exception("tkinter 目录选择对话框出错")
-                    result_queue.put(('error', str(e)))
-                finally:
-                    root.destroy()
-
-            thread = threading.Thread(target=worker, daemon=True)
-            thread.start()
-            thread.join(timeout=300)
-
-            if thread.is_alive():
-                logger_manager.error("目录选择操作超时")
-                return jsonify(create_response(code=1002, msg="操作超时，请重试")), 408
+            selected_dir = None
 
             try:
-                status, result = result_queue.get_nowait()
-                if status == 'success':
-                    return _handle_directory_selection(result)
-                else:
-                    logger_manager.error(f"选择目录时出错: {result}")
-                    return jsonify(create_response(code=1004, msg=f"选择目录时出错: {result}")), 500
-            except queue.Empty:
-                logger_manager.error("未能获取选择结果")
-                return jsonify(create_response(code=1005, msg="未能获取选择结果")), 500
+                logger_manager.debug("使用 tkinter 模式打开目录选择对话框")
+                selected_dir = _select_directory_with_tkinter()
+            except TimeoutError:
+                logger_manager.error("目录选择操作超时")
+                return jsonify(create_response(code=1002, msg="操作超时，请重试")), 408
+            except Exception as tk_error:
+                logger_manager.warning(
+                    f"tkinter 目录选择不可用，尝试 zenity: {type(tk_error).__name__}: {tk_error}"
+                )
+                try:
+                    logger_manager.debug("使用 zenity 模式打开目录选择对话框")
+                    selected_dir = _select_directory_with_zenity()
+                except TimeoutError:
+                    logger_manager.error("目录选择操作超时")
+                    return jsonify(create_response(code=1002, msg="操作超时，请重试")), 408
+                except Exception as zenity_error:
+                    logger_manager.exception(f"zenity 目录选择失败: {zenity_error}")
+                    return jsonify(create_response(
+                        code=1004,
+                        msg=(
+                            "当前环境无法打开目录选择对话框 "
+                            f"(tkinter: {tk_error}; zenity: {zenity_error})"
+                        )
+                    )), 500
+
+            return _handle_directory_selection(selected_dir)
         finally:
             is_selecting = False
             selection_lock.release()
@@ -663,6 +739,29 @@ def create_directory():
         )), 500
 
 
+@app.route('/api/card-templates', methods=['GET', 'POST'])
+@app.route('/api/card-templates/<key>', methods=['GET', 'PUT', 'DELETE'])
+@handle_api_error
+def card_templates(key=None):
+    error = check_workspace()
+    if error:
+        return error
+    try:
+        store = TemplateStore(current_workspace.workspace_path)
+        if request.method == 'GET':
+            result = store.read(key) if key else store.catalog()
+        elif request.method == 'DELETE':
+            result = store.delete(key, request.args.get('revision'))
+        else:
+            data = request.get_json()
+            if not isinstance(data, dict):
+                raise TemplateError('模板数据无效')
+            result = store.save(data, key)
+        return jsonify(create_response(data=result))
+    except TemplateError as exc:
+        return jsonify(create_response(code=3020, msg=str(exc))), 400
+
+
 @app.route('/api/create-file', methods=['POST'])
 @handle_api_error
 def create_file():
@@ -684,6 +783,12 @@ def create_file():
 
     logger_manager.info(f"创建文件: {file_name}, parent: {parent_path}")
 
+    if not isinstance(file_name, str) or not file_name.strip() or any(ch in file_name for ch in ('/', '\\', '\0')):
+        return jsonify(create_response(code=3006, msg="文件名称无效")), 400
+    if file_name.lower().endswith('.card'):
+        path = current_workspace._get_absolute_path(os.path.join(parent_path or '', file_name))
+        if os.path.exists(path):
+            return jsonify(create_response(code=3007, msg="同名卡牌已存在，请使用其他名称")), 400
     success = current_workspace.create_file(file_name, content, parent_path)
 
     if success:
@@ -891,6 +996,116 @@ def get_file_info():
         )), 404
 
 
+@app.route('/api/ai/settings', methods=['GET', 'PUT'])
+@app.route('/api/ai/test', methods=['POST'])
+@app.route('/api/ai/translate', methods=['POST'])
+def workspace_ai():
+    from bin.workspace_ai import WorkspaceAI
+    workspace = current_workspace
+    if not workspace:
+        return jsonify(create_response(code=3001, msg='请先打开工作区'))
+    if request.headers.get('Sec-Fetch-Site') == 'cross-site' or request.headers.get('X-Card-Editor') != '1':
+        return jsonify(create_response(code=6002, msg='请从制卡器发起请求')), 403
+    try:
+        client = WorkspaceAI(get_user_config_directory(), workspace.workspace_path)
+        if request.method == 'GET':
+            result = client.public()
+        else:
+            if not request.is_json or not 0 < (request.content_length or 0) <= 131072:
+                raise ValueError('请选择少量文字后重试')
+            data = request.get_json(silent=True)
+            handler = {'settings':client.save, 'test':client.test, 'translate':client.translate}
+            result = handler[request.path.split('/')[-1]](data)
+        response = jsonify(create_response(data=result))
+    except ValueError as exc:
+        response = jsonify(create_response(code=6002, msg=str(exc)))
+    except Exception:
+        # Do not include transport errors, request bodies or authorization headers in logs.
+        response = jsonify(create_response(code=6002, msg='无法访问 AI 配置或本地缓存，请检查存储权限'))
+    response.cache_control.no_store = True
+    return response
+
+
+@app.route('/api/localizer/import', methods=['POST'])
+@handle_api_error
+def import_card_face():
+    from pathlib import Path
+    from localizer.import_service import import_face
+    from localizer.recognition import catalog, MAX_FILE
+    error = check_workspace()
+    if error:
+        return error
+    root = Path(get_user_config_directory())
+    if (request.content_length or 0) > MAX_FILE + 65536:
+        return jsonify(create_response(code=6002, msg='上传的图片超过 16 MB'))
+    upload = request.files.get('image')
+    if upload is None:
+        return jsonify(create_response(code=6002, msg='请选择一张完整的卡牌正面'))
+    try:
+        records = catalog(root, current_workspace.workspace_path)
+        result = import_face(root, records, upload.stream.read(MAX_FILE + 1), request.form)
+    except ValueError as exc:
+        return jsonify(create_response(code=6002, msg=str(exc)))
+    return jsonify(create_response(data=result))
+
+
+@app.route('/api/localizer/core/<code>', methods=['GET'])
+@handle_api_error
+def core_card_sample(code):
+    from pathlib import Path
+    if code not in {str(n) for n in range(12001, 12016)}:
+        return jsonify(create_response(code=404, msg='无此样本')), 404
+    return send_from_directory(Path(get_user_config_directory()) / 'build-images', code + '.webp')
+
+
+@app.route('/api/localizer/catalog', methods=['GET'])
+@app.route('/api/localizer/<code>', methods=['GET'])
+@app.route('/api/localizer/<code>/kit', methods=['GET'])
+@app.route('/api/localizer/<code>/restore', methods=['POST'])
+@handle_api_error
+def novella_localizer(code=None):
+    from pathlib import Path
+    from flask import send_file
+    from localizer.service import available, catalog, process
+    error = check_workspace()
+    if error:
+        return error
+    root = Path(get_user_config_directory())
+    records = catalog(root, current_workspace.workspace_path)
+    if not code:
+        cards = [{key: r.get(key) for key in ('code', 'name', 'real_name', 'type_code')}
+                 for r in records.values()]
+        from localizer.recognition import catalog as import_catalog
+        core = [dict(code=c, name=r.get('name'), real_name=r.get('real_name'))
+                for c, r in sorted(import_catalog(root, current_workspace.workspace_path).items())
+                if '12001' <= c <= '12015' and (root / 'build-images' / (c + '.webp')).is_file()]
+        return jsonify(create_response(data=dict(cards=cards, core=core, ai=available(root / 'localizer'))))
+    if code not in records:
+        return jsonify(create_response(code=404, msg='未找到该小说卡')), 404
+    action = request.path.rsplit('/', 1)[-1]
+    result = process(root, records[code], action)
+    if action == 'kit':
+        return send_file(result, mimetype='application/zip', as_attachment=True,
+                         download_name=code + '-agent.zip')
+    return jsonify(create_response(data=result))
+
+
+@app.route('/api/deck/cards', methods=['GET'])
+def deck_card_pool():
+    """Prefer the active workspace's catalog, then the local application catalog."""
+    roots = [get_user_config_directory()]
+    if current_workspace:
+        roots.insert(0, current_workspace.workspace_path)
+    for root in roots:
+        path = os.path.join(root, 'cards.json')
+        if os.path.isfile(path) and not os.path.islink(path):
+            response = send_from_directory(root, 'cards.json', mimetype='application/json')
+            response.headers['X-Card-Source'] = 'workspace' if root != roots[-1] else 'local'
+            response.cache_control.no_store = True
+            return response
+    return jsonify(error='cards.json'), 404
+
+
 @app.route('/api/status', methods=['GET'])
 @handle_api_error
 def get_status():
@@ -909,6 +1124,68 @@ def get_status():
 
 # ================= 卡牌生成相关接口 =================
 
+def _preview_rgb(image):
+    # JPEG 不支持透明通道，未放置插画的区域按白纸显示。
+    if image.mode == 'RGBA':
+        paper = Image.new('RGB', image.size, 'white')
+        paper.paste(image, mask=image.getchannel('A'))
+        return paper
+    return image.convert('RGB')
+
+
+def _layout_manager(data):
+    path = data.get('package_path')
+    if not isinstance(path, str) or not path.endswith('.pack'):
+        raise ValueError('需要有效的内容包路径')
+    manager = current_workspace.get_content_package(path)
+    if not manager:
+        raise ValueError('内容包不存在或无法读取')
+    return manager
+
+
+def _resolve_pack_card(data):
+    from bin.card_translations import localized_card
+    language = data.get('card_language')
+    if not data.get('package_path'):
+        return localized_card(data['json_data'], language, force=True)
+    manager = _layout_manager(data)
+    filename = data.get('card_filename')
+    if filename not in manager.entries:
+        raise ValueError('卡牌不属于指定的内容包')
+    return manager.resolve_card(filename, data['json_data'], language)
+
+
+@app.route('/api/content-package/layout', methods=['POST'])
+@handle_api_error
+def package_layout():
+    """仅返回编排需要的原始字段，不向浏览器传输整包插画。"""
+    from bin.package_layout import LAYOUT_FIELDS
+    error = check_workspace()
+    if error:
+        return error
+    manager = _layout_manager(request.get_json())
+    cards = []
+    for filename in manager.entries:
+        source = manager._read_source(filename)
+        fields = {k: source[k] for k in ('type', 'name', *LAYOUT_FIELDS)
+                  if source and k in source}
+        cards.append(dict(fields, filename=filename, missing=not source))
+    return jsonify(create_response(data={'cards': cards}))
+
+
+@app.route('/api/illustration-region', methods=['POST'])
+@handle_api_error
+def illustration_region():
+    error = check_workspace()
+    if error:
+        return error
+    data = request.get_json()
+    creator = current_workspace.creator
+    fields = creator._preprocessing_json({k: data[k] for k in ('type', 'special_type', 'image_mode', 'mini_style', 'is_back') if k in data})
+    region = creator.illustration_regions(fields, (int(data['width']), int(data['height'])))
+    return jsonify(create_response(data=region))
+
+
 @app.route('/api/generate-card', methods=['POST'])
 @handle_api_error
 def generate_card():
@@ -924,7 +1201,7 @@ def generate_card():
             msg="请提供卡牌JSON数据"
         )), 400
 
-    json_data = data['json_data']
+    json_data = _resolve_pack_card(data)
     card_name = json_data.get('name', 'Unknown')
     logger_manager.info(f"生成卡图: {card_name}")
 
@@ -938,7 +1215,8 @@ def generate_card():
     card_image = None
     back_image = None
 
-    if version == "2.0":
+    thumbnail = data.get('thumbnail') is True
+    if version == "2.0" and not thumbnail:
         logger_manager.debug("生成双面卡牌")
         # 双面卡牌处理
         double_sided_result = current_workspace.generate_double_sided_card_image(json_data)
@@ -959,7 +1237,7 @@ def generate_card():
         logger_manager.debug("生成单面卡牌")
         # 单面卡牌处理
         card = current_workspace.generate_card_image(json_data)
-        card_image = card.image
+        card_image = card.image if card else None
 
         # 判断是否为勘误模式
         if os.environ.get('APP_MODE', 'normal') == 'check':
@@ -1006,8 +1284,10 @@ def generate_card():
     import base64
 
     img_buffer = io.BytesIO()
-    card_image = card_image.convert('RGB')
-    card_image.save(img_buffer, format='JPEG', quality=95)
+    card_image = _preview_rgb(card_image)
+    if thumbnail:
+        card_image.thumbnail((320, 360))
+    card_image.save(img_buffer, format='JPEG', quality=85 if thumbnail else 95)
     img_str = base64.b64encode(img_buffer.getvalue()).decode()
 
     # 构建响应数据
@@ -1019,7 +1299,7 @@ def generate_card():
     # 如果有背面图片，也转换为base64并添加到响应中
     if back_image is not None:
         back_buffer = io.BytesIO()
-        back_image = back_image.convert('RGB')
+        back_image = _preview_rgb(back_image)
         back_image.save(back_buffer, format='JPEG', quality=95)
         back_str = base64.b64encode(back_buffer.getvalue()).decode()
         response_data["back_image"] = f"data:image/jpeg;base64,{back_str}"
@@ -1029,6 +1309,21 @@ def generate_card():
         msg="生成卡图成功",
         data=response_data
     ))
+
+
+@app.route('/api/watermark-preview', methods=['POST'])
+@handle_api_error
+def watermark_preview():
+    """Return a sanitized transparent raster, never serve the uploaded SVG."""
+    from io import BytesIO
+    try:
+        mark = Watermark(request.get_json())
+    except ValueError as exc:
+        return jsonify(create_response(code=4004, msg=str(exc))), 400
+    out = BytesIO()
+    mark.master.save(out, format='PNG')
+    return jsonify(create_response(data=dict(image=png_url(out.getvalue()),
+        front=export_size(10000, False)/10000, back=export_size(10000, True)/10000)))
 
 
 @app.route('/api/save-card', methods=['POST'])
@@ -1049,7 +1344,7 @@ def save_card():
             msg=f"请提供必要字段: {', '.join(missing_fields)}"
         )), 400
 
-    json_data = data['json_data']
+    json_data = _resolve_pack_card(data)
     filename = data['filename']
     parent_path = data.get('parent_path')
 
@@ -1074,12 +1369,17 @@ def save_card():
             msg="图片质量必须是1-100之间的整数"
         )), 400
 
-    # 保存卡图（支持双面卡牌、格式参数和旋转横向图片）
+    try:
+        watermark = Watermark(data['watermark']) if data.get('watermark') is not None else None
+    except ValueError as exc:
+        return jsonify(create_response(code=4004, msg=str(exc))), 400
+    if watermark:
+        filename += '_wm'
     saved_files = current_workspace.save_card_image_enhanced(
-        json_data, filename, parent_path, export_format, quality, rotate_landscape
+        json_data, filename, parent_path, export_format, quality, rotate_landscape, watermark
     )
 
-    if saved_files and len(saved_files) > 0:
+    if saved_files and saved_files.get("saved_files"):
         logger_manager.info(f"卡图保存成功: {saved_files}")
         return jsonify(create_response(
             msg="保存卡图成功",
@@ -1141,6 +1441,23 @@ def save_config():
             code=6003,
             msg="保存配置失败"
         )), 500
+
+
+@app.route('/api/glossary', methods=['GET', 'POST'])
+@handle_api_error
+def glossary():
+    from bin.glossary_store import MAX_BYTES, GlossaryError, import_entries, read_overrides
+
+    config_dir = get_user_config_directory()
+    if request.method == 'GET':
+        return jsonify(create_response(data=read_overrides(config_dir)))
+    if (request.content_length or 0) > MAX_BYTES:
+        return jsonify(create_response(code=6002, msg='词汇文件不能超过 2 MiB')), 413
+    try:
+        entries = import_entries(config_dir, request.get_json(silent=True))
+    except GlossaryError as exc:
+        return jsonify(create_response(code=6002, msg=str(exc))), 400
+    return jsonify(create_response(data=entries))
 
 
 @app.route('/api/language-config', methods=['GET'])
@@ -1255,6 +1572,46 @@ def save_language_config():
             code=6003,
             msg="保存语言配置失败"
         )), 500
+
+
+@app.route('/api/card-icons', methods=['GET', 'POST', 'PUT'])
+@handle_api_error
+def card_icons():
+    """列出图标、只读预览或保存图标与布局。"""
+    error_response = check_workspace()
+    if error_response:
+        return error_response
+    icons = IconStore(current_workspace)
+    try:
+        if request.method == 'GET':
+            items = icons.choices(request.args.get('kind'))
+            result = {'options': [{'label': p.name, 'value': key} for key, p in sorted(items.items())]}
+        else:
+            if (request.content_length or 0) > MAX_SVG * 3:
+                raise ValueError('SVG 文件超过大小限制')
+            data = request.get_json(silent=True)
+            if not isinstance(data, dict):
+                raise ValueError('无效的图标参数')
+            result = icons.edit(data, save=request.method == 'PUT')
+        return jsonify(create_response(data=result))
+    except (ValueError, OSError) as exc:
+        return jsonify(create_response(code=3020, msg=str(exc))), 400
+
+
+@app.route('/api/card-icons/export', methods=['POST'])
+@handle_api_error
+def export_card_icon():
+    error_response = check_workspace()
+    if error_response:
+        return error_response
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get('path'), str):
+        return jsonify(create_response(code=3020, msg='请选择 SVG 图标')), 400
+    try:
+        path = IconStore(current_workspace).export_png(data['path'])
+        return jsonify(create_response(data={'path': path}))
+    except (ValueError, OSError) as exc:
+        return jsonify(create_response(code=3020, msg=str(exc))), 400
 
 
 @app.route('/api/encounter-groups', methods=['GET'])
@@ -1921,6 +2278,161 @@ def export_content_package_to_arkhamdb():
         )), 500
 
 
+@app.route('/api/workspace/repair-paths', methods=['POST'])
+@handle_api_error
+def repair_workspace_paths():
+    """扫描工作区，把 .card 里失效的路径引用按同名文件重新定位
+
+    用于在工作区外（资源管理器）挪动/重命名文件之后。
+    """
+    error_response = check_workspace()
+    if error_response:
+        return error_response
+
+    result = current_workspace.repair_workspace_path_refs()
+    return jsonify(create_response(
+        msg=result.get("logs", ["完成"])[0] if result.get("logs") else "完成",
+        data={
+            "fixed_files": result.get("fixed_files", 0),
+            "fixed_refs": result.get("fixed_refs", 0),
+            "unresolved": result.get("unresolved", []),
+            "logs": result.get("logs", []),
+        }
+    ))
+
+
+@app.route('/api/content-package/export-arkhambuild', methods=['POST'])
+@handle_api_error
+def export_content_package_to_arkhambuild():
+    """导出内容包到 arkham.build 自定义内容 JSON 格式"""
+    error_response = check_workspace()
+    if error_response:
+        return error_response
+
+    data = request.get_json()
+    if not data or 'package_path' not in data:
+        return jsonify(create_response(
+            code=14003,
+            msg="请提供内容包文件路径"
+        )), 400
+
+    package_path = data['package_path']
+    output_path = data.get('output_path')  # 可选的输出路径
+    # 只导出 JSON（不导出卡图）：前端勾选「只导出 JSON」时为 False
+    export_avif = data.get('export_avif', True)
+
+    logger_manager.info(f"导出内容包到arkham.build: {package_path} (export_avif={export_avif})")
+
+    # 调用工作空间的导出方法
+    result = current_workspace.export_content_package_to_arkhambuild(
+        package_path, output_path, export_avif=bool(export_avif))
+
+    if result.get("success"):
+        logger_manager.info(f"内容包导出arkham.build成功: {package_path}")
+        return jsonify(create_response(
+            msg="内容包导出arkham.build自定义内容成功",
+            data={
+                "arkhamdb_data": result.get("arkhamdb_data"),
+                "output_path": result.get("output_path"),
+                "avif_files": result.get("avif_files", []),
+                "json_stats": result.get("json_stats"),
+                "image_stats": result.get("avif"),
+                "failed_cards": result.get("failed_cards", []),
+                "logs": result.get("logs", [])
+            }
+        ))
+    else:
+        logger_manager.error(f"内容包导出arkham.build失败: {result.get('error', 'Unknown error')}")
+        return jsonify(create_response(
+            code=14004,
+            msg=result.get("error", "内容包导出arkham.build自定义内容失败"),
+            data={"logs": result.get("logs", [])}
+        )), 500
+
+
+@app.route('/api/content-package/export-avif', methods=['POST'])
+@handle_api_error
+def export_content_package_avif():
+    """按 slug 增量导出内容包卡图为 AVIF（供 ArkhamHorror 卡图服务使用）"""
+    error_response = check_workspace()
+    if error_response:
+        return error_response
+
+    data = request.get_json()
+    if not data or 'package_path' not in data:
+        return jsonify(create_response(
+            code=14003,
+            msg="请提供内容包文件路径"
+        )), 400
+
+    package_path = data['package_path']
+    output_dir = data.get('output_dir', 'avif_cards')
+
+    logger_manager.info(f"导出内容包AVIF: {package_path} -> {output_dir}")
+
+    result = current_workspace.export_content_package_avif(package_path, output_dir)
+
+    if result.get("success"):
+        logger_manager.info(f"内容包导出AVIF成功: {package_path}")
+        return jsonify(create_response(
+            msg="内容包导出AVIF成功",
+            data={
+                "saved_files": result.get("saved_files", []),
+                "output_dir": result.get("output_dir"),
+                "rendered": result.get("rendered"),
+                "reused": result.get("reused"),
+                "logs": result.get("logs", [])
+            }
+        ))
+    else:
+        logger_manager.error(f"内容包导出AVIF失败: {result.get('error', 'Unknown error')}")
+        return jsonify(create_response(
+            code=14004,
+            msg=result.get("error", "内容包导出AVIF失败"),
+            data={"logs": result.get("logs", [])}
+        )), 500
+
+
+@app.route('/api/content-package/packages-for-card', methods=['GET'])
+@handle_api_error
+def get_packages_for_card():
+    """查询某张卡牌属于哪些内容包"""
+    error_response = check_workspace()
+    if error_response:
+        return error_response
+
+    filename = request.args.get('filename', '').strip()
+    if not filename:
+        return jsonify(create_response(code=14003, msg="请提供卡牌文件名")), 400
+
+    packages = current_workspace.find_packages_for_card(filename)
+    return jsonify(create_response(msg="ok", data={"packages": packages}))
+
+
+@app.route('/api/content-package/regenerate-build-codes', methods=['POST'])
+@handle_api_error
+def regenerate_build_codes():
+    """按 slug + 现有 card_number 重新生成内容包所有卡的 build_code"""
+    error_response = check_workspace()
+    if error_response:
+        return error_response
+
+    data = request.get_json()
+    if not data or 'package_path' not in data:
+        return jsonify(create_response(code=14003, msg="请提供内容包文件路径")), 400
+
+    package_path = data['package_path']
+    result = current_workspace.regenerate_content_package_build_codes(package_path)
+    if result.get("success"):
+        return jsonify(create_response(msg="build_code 已刷新", data={"logs": result.get("logs", [])}))
+    else:
+        return jsonify(create_response(
+            code=14004,
+            msg=result.get("error", "重新生成 build_code 失败"),
+            data={"logs": result.get("logs", [])}
+        )), 500
+
+
 @app.route('/api/content-package/generate-numbering-plan', methods=['POST'])
 @handle_api_error
 def generate_card_numbering_plan():
@@ -1944,15 +2456,26 @@ def generate_card_numbering_plan():
 
     logger_manager.info(f"生成卡牌编号方案: {package_path}")
 
-    # 获取内容包
-    content_package = current_workspace.get_content_package(package_path)
+    content_package = _layout_manager(data)
+    # 同键保留编辑器里的草稿次序。只在这次请求中应用编排，不写文件。
+    draft = data.get('draft')
+    if draft is not None:
+        entries = content_package.entries
+        filenames = [row['filename'] for row in draft]
+        if len(filenames) != len(entries) or set(filenames) != set(entries):
+            return jsonify(create_response(code=14007, msg="卡牌列表已变化，请重新打开编排")), 400
+        content_package.content_package['cards'] = [
+            {**entries[row['filename']][0], 'layout': row['layout']} for row in draft
+        ]
+        content_package._index_entries()
 
     # 调用工作空间的编号方法
     result = content_package.generate_card_numbering_plan(
         no_encounter_position,
         start_number,
         footer_copyright,
-        footer_icon_path
+        footer_icon_path,
+        sort_options=data.get('sort_options')
     )
 
     if result.get("success"):
@@ -2677,6 +3200,27 @@ def internal_error(error):
 
 # ================= 主程序入口 =================
 
+def init_workspace_from_env():
+    """容器化部署：根据 ARKHAM_WORKSPACE 环境变量自动打开工作区。"""
+    global current_workspace
+
+    directory = os.environ.get('ARKHAM_WORKSPACE', '').strip()
+    if not directory:
+        return
+
+    directory = os.path.abspath(os.path.expanduser(directory))
+    if not os.path.isdir(directory):
+        logger_manager.error(f"[启动] ARKHAM_WORKSPACE 目录不存在，跳过自动打开: {directory}")
+        return
+
+    try:
+        current_workspace = WorkspaceManager(directory)
+        quick_start.add_recent_directory(directory)
+        logger_manager.info(f"[启动] 已自动打开工作区: {directory}")
+    except Exception as e:
+        logger_manager.exception(f"[启动] 自动打开工作区失败: {directory}: {e}")
+
+
 if __name__ == '__main__':
     # 设置控制台编码为UTF-8
     if sys.platform == 'win32':
@@ -2686,12 +3230,19 @@ if __name__ == '__main__':
     sys.stdout.reconfigure(line_buffering=True, encoding='utf-8')
     sys.stderr.reconfigure(line_buffering=True, encoding='utf-8')
 
+    # 允许通过环境变量覆盖监听地址/端口/调试模式（容器部署使用）
+    host = os.environ.get('ARKHAM_HOST', '127.0.0.1')
+    port = int(os.environ.get('ARKHAM_PORT', '5000'))
+    debug = os.environ.get('ARKHAM_DEBUG', 'true').strip().lower() in ('1', 'true', 'yes', 'on')
+
+    init_workspace_from_env()
+
     logger_manager.info("启动Flask服务...")
-    logger_manager.info("Host: 127.0.0.1, Port: 5000, Debug: True")
+    logger_manager.info(f"Host: {host}, Port: {port}, Debug: {debug}")
 
     app.run(
-        host='127.0.0.1',
-        port=5000,
-        debug=True,
+        host=host,
+        port=port,
+        debug=debug,
         threaded=True
     )

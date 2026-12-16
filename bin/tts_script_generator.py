@@ -5,6 +5,18 @@ import os
 from typing import Any, Dict, List, Optional
 
 
+def card_description(card, back=None):
+    """TTS 玩家可见的说明。备注不进入解析器使用的 GMNotes。"""
+    parts = [card.get('subtitle') or '']
+    for side in (card, back or card.get('back')):
+        if not isinstance(side, dict):
+            continue
+        note = str(side.get('requirements') or '').strip()
+        if note and note not in parts:
+            parts.append(note)
+    return '\n'.join(part for part in parts if part)
+
+
 class TtsScriptGenerator:
     """Generate GMNotes and LuaScript for a card based on card_data and tts_config.
 
@@ -27,6 +39,7 @@ class TtsScriptGenerator:
     _type_mapping = {
         "调查员": "Investigator",
         "调查员小卡": "Minicard",
+        "遭遇小卡": "Minicard",
         "支援卡": "Asset",
         "事件卡": "Event",
         "地点卡": "Location",
@@ -65,7 +78,8 @@ class TtsScriptGenerator:
         "粉桃": "spades",
     }
 
-    def __init__(self, workspace_manager=None):
+    def __init__(self, workspace_manager=None, card_reader=None):
+        self.card_reader = card_reader
         self.workspace_manager = workspace_manager
 
     def _uuid8(self) -> str:
@@ -226,6 +240,8 @@ class TtsScriptGenerator:
         if not wm or not isinstance(rel_path, str) or not rel_path:
             return None
         try:
+            if self.card_reader:
+                return self.card_reader(rel_path)
             # best-effort resolve absolute path
             abs_path = None
             if hasattr(wm, '_get_absolute_path'):
@@ -312,7 +328,8 @@ class TtsScriptGenerator:
                 # fallback to uuid8 for this card instance if cannot derive stable id
                 sid = self._uuid8()
             # 将生成的 ID 写回卡文件，避免后续随机
-            self._persist_script_id(rel_path, card_json, sid)
+            if not self.card_reader:
+                self._persist_script_id(rel_path, card_json, sid)
             agg[sid] = agg.get(sid, 0) + count
         return [agg] if agg else []
 
@@ -609,12 +626,12 @@ class TtsScriptGenerator:
             menu_seal_multi_infix = 'local MENU_SEAL_MULTI_INFIX = " 个 "'
             token_display = (
                 'local TOKEN_NAME_MAP = {\n'
-                '  ["Elder Sign"] = "旧印",\n'
-                '  ["Auto-fail"] = "自动失败",\n'
+                '  ["Elder Sign"] = "远古印记",\n'
+                '  ["Auto-fail"] = "大失败",\n'
                 '  ["Skull"] = "骷髅",\n'
                 '  ["Cultist"] = "异教徒",\n'
-                '  ["Tablet"] = "石板",\n'
-                '  ["Elder Thing"] = "古神",\n'
+                '  ["Tablet"] = "碑匾",\n'
+                '  ["Elder Thing"] = "古老者",\n'
                 '  ["Bless"] = "祝福",\n'
                 '  ["Curse"] = "诅咒",\n'
                 '  ["Frost"] = "寒霜",\n'

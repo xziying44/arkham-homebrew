@@ -65,6 +65,7 @@ class ArkhamDBConverter:
         "Arcane": "法术",
         "Arcane x2": "双法术",
         "Tarot": "塔罗",
+        "Head": "头部",
     }
 
     # 用于格式化卡牌效果文本中的图标和标签
@@ -87,6 +88,7 @@ class ArkhamDBConverter:
         r'\[elder_thing\]': '👹',
         r'\[auto_fail\]': '🐙',
         r'\[elder_sign\]': '⭐',
+        r'\[codex\]': '📖',
         # Modifiers
         r'\[bless\]': '🌟',
         r'\[curse\]': '🌑',
@@ -122,6 +124,7 @@ class ArkhamDBConverter:
         "icon-elder_thing": "👹",
         "icon-auto_fail": "🐙",
         "icon-elder_sign": "⭐",
+        "icon-codex": "📖",
         "icon-bless": "🌟",
         "icon-curse": "🌑",
         "icon-guardian": "🛡️",
@@ -596,6 +599,9 @@ class ArkhamDBConverter:
             card_data["encounter_group_number"] = ""
             card_data["illustrator"] = ""
             card_data["card_number"] = ""
+        # Brethren of Ash has a full-width front but keeps its printed footer.
+        if card_code == "12171" and not is_back:
+            card_data["type"] = "密谋卡-大画"
         if card_code in ["08681"] and not is_back:
             card_data["type"] = "密谋卡-大画"
             card_data["footer_copyright"] = ""
