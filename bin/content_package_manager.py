@@ -222,6 +222,10 @@ class ContentPackageManager:
                     self._add_log(f"处理卡牌 {i + 1} 时出错: {e}")
                     continue
 
+            if not contained_objects:
+                return {"success": False, "logs": self.logs.copy(),
+                        "error": "没有可导出的 TTS 卡牌，请检查卡牌文件及正反面图片地址"}
+
             # 4. 将卡牌对象添加到盒子中
             box_template["ObjectStates"][0]["ContainedObjects"] = contained_objects
 

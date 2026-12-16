@@ -39,7 +39,7 @@ export interface ContentPackageMeta {
   name: string;           // 名称
   description: string;    // 描述内容
   author: string;         // 作者
-  language: 'zh' | 'en';  // 语言
+  language: string;  // 语言
   banner_url: string;     // 封面URL
   types: PackageType[];   // 内容包类型
   status: 'draft' | 'alpha' | 'beta' | 'complete' | 'final'; // 状态，默认为final
@@ -120,7 +120,7 @@ export interface CreatePackageForm {
   name: string;
   description: string;
   author: string;
-  language: 'zh' | 'en';
+  language: string;
   types: PackageType[];
   external_link: string;
   banner_url: string;

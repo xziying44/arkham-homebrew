@@ -1,7 +1,7 @@
 <template>
     <div class="card-side-editor" :lang="locale" :aria-label="sideTitle">
         <n-tabs v-if="fieldGroupTabs.length" v-model:value="activeFieldGroup" type="line" :animated="false"
-            :tabs-padding="0" :tab-style="{ padding: '12px 0' }">
+            :tabs-padding="0" :tab-style="{ padding: '0', height: 'var(--pane-header-h)', boxSizing: 'border-box' }">
             <n-tab v-for="tab in fieldGroupTabs" :key="tab.key" :name="tab.key">
                 <span class="group-name">{{ t(`cardEditor.groups.${tab.key}`) }}</span>
                 <span class="group-short" :title="t(`cardEditor.groups.${tab.key}`)">{{ t(`cardEditor.shortGroups.${tab.key}`) }}</span>
@@ -834,6 +834,10 @@ const applyLocationToOtherSide = () => {
     display: flex;
     flex-direction: column;
     gap: 15px;
+}
+.card-side-editor > :deep(.n-tabs .n-tabs-nav-scroll-content) {
+    height: var(--pane-header-h);
+    box-sizing: border-box;
 }
 .card-side-editor :deep(.n-tabs-tab-pad) { width: clamp(14px, 3.5cqi, 28px); }
 .card-side-editor :deep(.n-tabs-tab--active) { font-weight: 600; }

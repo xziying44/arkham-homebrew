@@ -12,7 +12,7 @@
         <h3>{{ getUploadPageTitle() }}</h3>
       </div>
       <div class="upload-page-content">
-<UniversalUploadDialog
+        <UniversalUploadDialog
           ref="uploadDialogRef"
           :upload-type="currentUploadType"
           :current-item="currentUploadItem"
@@ -43,8 +43,7 @@
         <div class="package-info">
           <h3>{{ packageData.meta?.name || t('contentPackage.common.unnamedPackage') }}</h3>
           <div class="package-meta">
-            <n-tag type="info" size="small">{{ t(`contentPackage.languages.${packageData.meta?.language || 'zh-cn'}`)
-            }}</n-tag>
+            <n-tag type="info" size="small">{{ languageLabel }}</n-tag>
             <n-tag v-for="type in (packageData.meta?.types || [])" :key="type" type="default" size="small">
               {{ t(`contentPackage.packageTypes.${type}`) }}
             </n-tag>
@@ -113,8 +112,7 @@
                   <n-tag type="success" size="small">{{ packageData.meta?.author || '未知作者' }}</n-tag>
                 </n-descriptions-item>
                 <n-descriptions-item :label="$t('contentPackage.editor.fields.language')">
-                  <n-tag type="warning" size="small">{{ t(`contentPackage.languages.${packageData.meta?.language ||
-                    'zh-cn'}`) }}</n-tag>
+                  <n-tag type="warning" size="small">{{ languageLabel }}</n-tag>
                 </n-descriptions-item>
                 <n-descriptions-item :label="$t('contentPackage.editor.fields.types')">
                   <n-tag v-for="type in (packageData.meta?.types || [])" :key="type" :type="getTypeTagColor(type)"
@@ -448,27 +446,6 @@
                   {{ t('contentPackage.export.arkhambuild.exportArkhambuild') }}
                 </n-button>
               </section>
-
-              <!-- 导出日志对话框 -->
-              <n-modal v-model:show="showExportLogsDialog" preset="dialog" :title="$t('contentPackage.export.tts.exportLogs')" style="width: min(800px, 94vw);">
-                <div class="export-logs-content">
-                  <n-scrollbar style="max-height: 400px;">
-                    <div class="logs-container">
-                      <div v-for="(log, index) in exportLogs" :key="index" :class="['log-item', getLogItemClass(log)]">
-                        <n-text>{{ log }}</n-text>
-                      </div>
-                    </div>
-                  </n-scrollbar>
-                </div>
-                <template #action>
-                  <n-space>
-                    <n-button @click="showExportLogsDialog = false">{{ t('contentPackage.export.tts.close') }}</n-button>
-                    <n-button v-if="exportResult?.tts_path" type="primary" @click="openTtsFileLocation">
-                      {{ t('contentPackage.export.tts.openFolder') }}
-                    </n-button>
-                  </n-space>
-                </template>
-              </n-modal>
 
               <!-- ArkhamDB导出日志对话框 -->
               <n-modal v-model:show="showArkhamdbExportLogsDialog" preset="dialog" :title="exportDialogTitle" style="width: min(800px, 94vw);">
@@ -903,10 +880,38 @@
         </n-space>
       </template>
     </n-modal>
+    <!-- 导出日志对话框 -->
+    <n-modal v-model:show="showExportLogsDialog" preset="dialog" :title="$t('contentPackage.export.tts.exportLogs')" style="width: min(800px, 94vw);">
+      <div class="export-logs-content">
+        <n-scrollbar style="max-height: 400px;">
+          <div class="logs-container">
+            <div v-for="(log, index) in exportLogs" :key="index" :class="['log-item', getLogItemClass(log)]">
+              <n-text>{{ log }}</n-text>
+            </div>
+          </div>
+          <SteamUploadGuide v-if="exportResult && hasStagedImages" />
+          <details v-if="exportResult?.logs?.length">
+            <summary>{{ t('contentPackage.upload.dialog.details') }}</summary>
+            <div v-for="(entry, index) in exportResult.logs" :key="index">{{ entry }}</div>
+          </details>
+        </n-scrollbar>
+      </div>
+      <template #action>
+        <n-space>
+          <n-button @click="showExportLogsDialog = false">{{ t('contentPackage.export.tts.close') }}</n-button>
+          <n-button v-if="exportResult?.local_path" type="primary" @click="openTtsFileLocation">
+            {{ t('contentPackage.export.tts.openFolder') }}
+          </n-button>
+        </n-space>
+      </template>
+    </n-modal>
+
   </div>
 </template>
 
 <script setup lang="ts">
+import SteamUploadGuide from './SteamUploadGuide.vue';
+import { isLocalImage, isRemoteImage, isStagedImage } from '@/utils/ttsImages';
 import { readPosition, remember } from '@/utils/workspaceSession';
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import {
@@ -941,6 +946,7 @@ import type { ContentPackageFile, PackageType, ContentPackageCard, EncounterSet 
 import { getPackageTypeOptions, getLanguageOptions, getStatusOptions } from '@/types/content-package';
 import PackageLayoutEditor from './PackageLayoutEditor.vue';
 import { packageImageId } from '@/types/content-package';
+import { selectedCardPaths, type CardSelection } from '@/utils/packageFiles';
 import { TtsExportService, WorkspaceService } from '@/api';
 import { CardService } from '@/api/card-service';
 import { ConfigService } from '@/api/config-service';
@@ -951,6 +957,7 @@ import CardFileBrowser from '@/components/CardFileBrowser.vue';
 import UniversalUploadDialog from './UniversalUploadDialog.vue';
 
 interface Props {
+  languageOptions?: { label: string; value: string }[];
   package: ContentPackageFile;
   saving: boolean;
 }
@@ -1226,7 +1233,7 @@ const editForm = ref({
   external_link: '',
   banner_url: '',
   banner_base64: '',
-  language: 'zh' as 'zh' | 'en',
+  language: 'zh',
   types: [] as PackageType[],
   status: 'final' as 'draft' | 'alpha' | 'beta' | 'complete' | 'final'
 });
@@ -1309,7 +1316,11 @@ const getTypeTagColor = (type: PackageType): string => {
 
 // 本地化的选项计算属性
 const localizedPackageTypeOptions = computed(() => getPackageTypeOptions(t));
-const localizedLanguageOptions = computed(() => getLanguageOptions(t));
+const localizedLanguageOptions = computed(() => props.languageOptions ?? getLanguageOptions(t));
+const languageLabel = computed(() => {
+  const code = packageData.value?.meta?.language || 'zh';
+  return localizedLanguageOptions.value.find(item => item.value === code)?.label || code;
+});
 const localizedStatusOptions = computed(() => getStatusOptions(t));
 
 // 获取状态标签文本
@@ -1424,6 +1435,12 @@ const saveMetaChanges = () => {
         banner_base64: editForm.value.banner_base64 || packageData.value?.banner_base64
       };
 
+      if (packageData.value?.meta?.language !== updatedPackage.meta.language) {
+        updatedPackage.cards = (updatedPackage.cards ?? []).map(card => ({
+          ...card, layout_image_dirty: true, uploaded_hash: undefined
+        }));
+        if (updatedPackage.cards.length) message.info(t('contentPackage.export.tts.outdatedHint'));
+      }
       emit('update:package', updatedPackage);
       closeEditDialog();
       message.success(t('contentPackage.editor.editMeta.saveSuccess'));
@@ -1502,21 +1519,13 @@ const getCardStatus = (filename: string) => {
 // 卡牌管理相关方法
 
 // 处理添加卡牌
-const handleAddCards = async (items: any[]) => {
+const handleAddCards = async (items: CardSelection[]) => {
   try {
+    const tree = items.some(item => item.type === 'directory')
+      ? (await WorkspaceService.getFileTree(false)).fileTree : undefined;
     const newCards: ContentPackageCard[] = [];
-
-    // 处理选中的项目（文件夹和文件）
-    for (const item of items) {
-      if (item.type === 'directory') {
-        // 如果是文件夹，递归获取所有.card文件
-        const folderCards = await getCardsFromFolder(item.path);
-        newCards.push(...folderCards);
-      } else if (item.type === 'card') {
-        // 如果是单个文件，读取版本信息
-        const cardInfo = await getCardInfo(item.path);
-        newCards.push(cardInfo);
-      }
+    for (const path of selectedCardPaths(items, tree)) {
+      newCards.push(await getCardInfo(path));
     }
 
     // 合并到现有卡牌列表（增强去重）
@@ -1592,51 +1601,6 @@ const handleAddCards = async (items: any[]) => {
   }
 };
 
-// 从文件夹获取所有卡牌
-const getCardsFromFolder = async (folderPath: string): Promise<ContentPackageCard[]> => {
-  try {
-    const response = await WorkspaceService.getFileTree(false);
-    const cards: ContentPackageCard[] = [];
-
-    const findCardsInFolder = (node: any): void => {
-      if (node.path === folderPath && node.children) {
-        // 找到目标文件夹，收集所有.card文件
-        node.children.forEach((child: any) => {
-          if (child.type === 'card' || (child.type === 'file' && child.label.endsWith('.card'))) {
-            const cardInfo = {
-              filename: child.path,
-              version: '1.0' // 默认版本，后续会更新
-            };
-            cards.push(cardInfo);
-          }
-        });
-      } else if (node.children) {
-        // 递归查找
-        node.children.forEach((child: any) => {
-          findCardsInFolder(child);
-        });
-      }
-    };
-
-    findCardsInFolder(response.fileTree);
-
-    // 读取每张卡牌的版本信息
-    for (const card of cards) {
-      try {
-        const versionInfo = await checkCardVersion(card.filename);
-        card.version = versionInfo.version;
-      } catch (error) {
-        card.version = '1.0';
-      }
-    }
-
-    return cards;
-  } catch (error) {
-    console.error('获取文件夹卡牌失败:', error);
-    return [];
-  }
-};
-
 // 获取单个卡牌信息
 const getCardInfo = async (filePath: string): Promise<ContentPackageCard> => {
   try {
@@ -1672,29 +1636,16 @@ const hasAnyUrls = (card: ContentPackageCard): boolean => {
   return !!(card.front_url || card.back_url);
 };
 
-// 检查卡牌是否有云端URL
-const hasCloudUrls = (card: ContentPackageCard): boolean => {
-  const frontIsCloud = !!(card.front_url?.startsWith('http://') || card.front_url?.startsWith('https://'));
-  const backIsCloud = !!(card.back_url?.startsWith('http://') || card.back_url?.startsWith('https://'));
-  // 只有双面都是云端地址时才算云端状态
-  return frontIsCloud && backIsCloud;
-};
-
-// 检查卡牌是否有本地URL
-const hasLocalUrls = (card: ContentPackageCard): boolean => {
-  return !!(card.front_url?.startsWith('file:///') || card.back_url?.startsWith('file:///'));
-};
-
-// 遭遇组相关方法
-// 检查遭遇组是否有云端URL
-const hasCloudUrl = (encounter: EncounterSet): boolean => {
-  return !!(encounter.icon_url?.startsWith('http://') || encounter.icon_url?.startsWith('https://'));
-};
-
-// 检查遭遇组是否有本地URL
-const hasLocalUrl = (encounter: EncounterSet): boolean => {
-  return !!(encounter.icon_url?.startsWith('file:///'));
-};
+const hasCloudUrls = (card: ContentPackageCard) => isRemoteImage(card.front_url) && isRemoteImage(card.back_url);
+const hasLocalUrls = (card: ContentPackageCard) => isLocalImage(card.front_url) || isLocalImage(card.back_url);
+const hasCloudUrl = (encounter: EncounterSet) => isRemoteImage(encounter.icon_url);
+const hasLocalUrl = (encounter: EncounterSet) => isLocalImage(encounter.icon_url);
+const hasStagedImages = computed(() => {
+  const pkg = packageData.value;
+  return [pkg?.meta?.banner_url, pkg?.meta?.banner_box_url, pkg?.meta?.icon_url].some(isStagedImage)
+    || pkg?.cards?.some(card => isStagedImage(card.front_url) || isStagedImage(card.back_url))
+    || pkg?.encounter_sets?.some(encounter => isStagedImage(encounter.icon_url));
+});
 
 // 计算属性：检查是否可以导出到TTS
 const canExportToTts = computed(() => {
@@ -1957,11 +1908,12 @@ const getUploadPageTitle = (): string => {
       ? t('contentPackage.upload.title.batchUploadEncountersToCloud')
       : t('contentPackage.upload.title.uploadEncounterToCloud');
   }
-  return t('contentPackage.upload.title.upload');
+  return t('contentPackage.upload.dialog.selectImageHost');
 };
 
 // 获取上传按钮文本
 const getUploadButtonText = (): string => {
+  if (uploadDialogRef.value?.selectedHost === 'steam') return t('contentPackage.upload.dialog.stageAction');
   if (isCurrentUploadBatch.value) {
     return t('contentPackage.upload.action.startConfiguration', { count: currentUploadItems.value.length });
   }
@@ -1991,7 +1943,7 @@ const triggerUpload = () => {
 };
 
 // 处理上传确认
-const handleUploadConfirm = (updatedPackage: any) => {
+const handleUploadConfirm = (updatedPackage: any, host: string) => {
   // 保险丝：若存在上传快照，则强制将输出指向快照的包路径
   if (uploadConfigSnapshot.value?.path && updatedPackage) {
     updatedPackage.path = uploadConfigSnapshot.value.path;
@@ -2047,22 +1999,8 @@ const handleUploadConfirm = (updatedPackage: any) => {
   // 不自动关闭上传页面，让用户查看日志后手动返回
   // closeUploadPage();
 
-  // 显示成功消息
-  if (currentUploadType.value === 'banner') {
-    message.success(t('contentPackage.messages.bannerUploadSuccess'));
-  } else if (currentUploadType.value === 'card') {
-    if (isCurrentUploadBatch.value) {
-      message.success(t('contentPackage.messages.batchUploadSuccess', { count: currentUploadItems.value.length }));
-    } else {
-      message.success(t('contentPackage.messages.cardUploadSuccess'));
-    }
-  } else if (currentUploadType.value === 'encounter') {
-    if (isCurrentUploadBatch.value) {
-      message.success(t('contentPackage.encounters.success.batchUploadSuccess', { count: currentUploadItems.value.length }));
-    } else {
-      message.success(t('contentPackage.encounters.success.uploadSuccess'));
-    }
-  }
+  const status = host === 'steam' ? 'staged' : host === 'local' ? 'saved' : 'complete';
+  message.success(t('contentPackage.upload.dialog.' + status));
 };
 
 // 上传失败回调：清理对应 loading 并反馈更清晰的错误信息
@@ -2646,93 +2584,25 @@ const exportToTts = async () => {
   exportingToTts.value = true;
   exportLogs.value = [];
 
+  exportResult.value = null;
+  const label = (key: string, params: Record<string, string | number> = {}) =>
+    t('contentPackage.upload.dialog.' + key, params);
   try {
-    // 添加调试信息
-    console.log('TTS导出调试信息:', {
-      packageData: packageData.value,
-      packageDataExists: !!packageData.value,
-      meta: packageData.value?.meta,
-      metaExists: !!packageData.value?.meta,
-      cards: packageData.value?.cards,
-      cardsLength: packageData.value?.cards?.length,
-      canExport: canExportToTts.value,
-      cardsWithAnyUrls: cardsWithAnyUrls.value.length
-    });
-
-    // 添加开始日志
-    exportLogs.value.push('🚀 开始导出到TTS...');
-    exportLogs.value.push(`📦 内容包: ${packageData.value?.meta?.name || '未知内容包'}`);
-    exportLogs.value.push(`📊 总卡牌数: ${packageData.value?.cards?.length || 0} 张`);
-    exportLogs.value.push(`✅ 可导出卡牌: ${cardsWithAnyUrls.value.length} 张`);
-
-    // 统计图片类型
-    const cloudCards = cardsWithCloudUrls.value.length;
-    const localCards = cardsWithAnyUrls.value.length - cloudCards;
-    if (cloudCards > 0) {
-      exportLogs.value.push(`☁️ 云端图片: ${cloudCards} 张`);
-    }
-    if (localCards > 0) {
-      exportLogs.value.push(`💻 本地图片: ${localCards} 张`);
-    }
-
-    exportLogs.value.push('⏳ 正在处理卡牌数据...');
-
     const result = await ContentPackageService.exportToTts(packageData.value.path);
-
-    // 添加成功日志
-    exportLogs.value.push('✅ TTS物品导出成功！');
-
-    // 确保result有logs属性
-    if (result && Array.isArray(result.logs)) {
-      // 过滤掉重复的开始日志，避免重复显示
-      const backendLogs = result.logs.filter(log =>
-        !log.includes('开始导出TTS') &&
-        !log.includes('设置盒子信息') &&
-        !log.includes('找到') &&
-        !log.includes('成功读取卡牌') &&
-        !log.includes('成功处理卡牌')
-      );
-
-      if (backendLogs.length > 0) {
-        exportLogs.value.push(...backendLogs);
-      }
-    } else {
-      exportLogs.value.push('📝 导出完成，但未收到详细处理日志');
-    }
-
-    // 添加文件保存信息
-    if (result.tts_path) {
-      exportLogs.value.push(`📂 TTS文件已保存到: ${result.tts_path}`);
-    }
-    if (result.local_path) {
-      exportLogs.value.push(`💾 本地副本已保存到: ${result.local_path}`);
-    }
-
-    // 添加完成提示
-    exportLogs.value.push('');
-    exportLogs.value.push('🎉 导出完成！您可以在Tabletop Simulator中导入此物品。');
-    exportLogs.value.push('💡 提示：导入后请在TTS中检查卡牌图片是否正常显示。');
-
     exportResult.value = result;
+    exportLogs.value.push(label('summary', {
+      total: packageData.value.cards?.length ?? 0,
+      ready: cardsWithAnyUrls.value.length,
+      cloud: cardsWithCloudUrls.value.length
+    }));
+    if (result.local_path) exportLogs.value.push(label('workspacePath', { path: result.local_path }));
+    exportLogs.value.push(result.tts_path ? label('copiedPath', { path: result.tts_path }) : label('manualCopy'));
     showExportLogsDialog.value = true;
-    message.success(t('contentPackage.export.tts.success.ttsExportSuccess'));
-
+    message.success(t('contentPackage.export.arkhamdb.success.ttsExportSuccess'));
   } catch (error: any) {
-    console.error('导出TTS物品失败:', error);
-
-    // 添加错误信息
-    exportLogs.value.push('❌ 导出失败！');
-
-    if (error.code === 14002) {
-      exportLogs.value.push(`💡 错误原因: ${error.message}`);
-      exportLogs.value.push('💡 建议请检查卡牌是否已生成图片');
-    } else {
-      exportLogs.value.push(`💡 错误原因: ${error.message || '未知错误'}`);
-      exportLogs.value.push('💡 建议请检查网络连接或重试导出');
-    }
-
+    exportLogs.value.push(label('exportFailed'), error.message || label('unknown'));
     showExportLogsDialog.value = true;
-    message.error('TTS物品导出失败，请查看日志了解详情');
+    message.error(label('exportFailed'));
   } finally {
     exportingToTts.value = false;
   }
@@ -2742,15 +2612,13 @@ const exportToTts = async () => {
 const openTtsFileLocation = () => {
   if (exportResult.value?.local_path) {
     // 提取目录路径
-    const dirPath = exportResult.value.local_path.substring(0, exportResult.value.local_path.lastIndexOf('/'));
+    const dirPath = exportResult.value.local_path.replace(/[\\/][^\\/]+$/, '');
     if (dirPath) {
       TtsExportService.openDirectory(dirPath).catch(error => {
         console.error('打开目录失败:', error);
-        message.error('无法打开文件夹');
+        message.error(t('contentPackage.export.arkhambuild.openFailed'));
       });
     }
-  } else if (exportResult.value?.tts_path) {
-    message.info('文件已保存到TTS保存目录，请检查Tabletop Simulator的Saved Objects文件夹');
   }
 };
 

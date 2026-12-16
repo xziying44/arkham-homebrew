@@ -605,9 +605,14 @@ onUnmounted(() => {
   position: relative;
 }
 
+.workspace-main-container:not(.rows) > :deep(.splitter) {
+  margin-inline: -3px;
+  position: relative;
+  z-index: 2;
+}
 .workspace-main-container.rows { flex-direction: column; }
 .rows :deep(.form-pane) { min-height: 0; }
-.rows :deep(.form-wrapper) { padding-block: 6px; }
+.rows :deep(.form-wrapper) { padding-bottom: 6px; }
 .rows :deep(.form-actions) { padding-block: 6px; }
 .rows :deep(.layout-action) { margin-bottom: 6px; }
 

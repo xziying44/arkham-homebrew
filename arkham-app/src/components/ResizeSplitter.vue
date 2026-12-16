@@ -40,13 +40,15 @@ function onKey(e: KeyboardEvent) {
   cursor: col-resize;
   flex: none;
   width: 6px;
-  background: var(--bg-3);
+  /* Keep the full hit area, with a single divider at the panel boundary. */
+  background: linear-gradient(to right, transparent 3px, var(--line) 3px 4px, transparent 4px);
   display: grid;
   place-items: center;
   user-select: none;
   touch-action: none;
 }
-.horizontal { width: 100%; height: 6px; cursor: row-resize; }
+.horizontal { width: 100%; height: 6px; cursor: row-resize; background: var(--bg-3); }
+.splitter:not(.horizontal)::after { transform: translateX(.5px); }
 .splitter::after {
   content: "";
   width: 2px;

@@ -9,6 +9,7 @@
   --sp1: 4px; --sp2: 8px; --sp3: 12px; --sp4: 16px; --sp5: 24px; --sp6: 32px;
   --h-ctl: 38px; --h-ctl-sm: 32px; --h-touch: 44px;
   --r-sm: 5px; --r: 8px; --r-lg: 12px; --r-pill: 999px;
+  --pane-header-h: 50px; --pane-footer-h: 54px; --pane-gutter: 22px;
   --topbar-h: 58px; --rail-w: 200px; --rail-mini: 60px;
   --ease: cubic-bezier(.2,0,.2,1); --dur: .15s;
   --focus: var(--blue);

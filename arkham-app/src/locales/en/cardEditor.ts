@@ -350,6 +350,10 @@ export default {
       name: 'Myriad',
       description: 'Myriad cards can have 3 copies in a deck, and purchasing multiple copies only costs experience once'
     },
+    limit_one_per_deck: {
+      label: 'Limit 1 per deck',
+      description: 'Set the exported deck limit to 1 without changing the number of copies in the pack.'
+    },
     exile: {
       label: 'Exile',
       name: 'Exile',

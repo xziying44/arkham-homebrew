@@ -5,6 +5,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 
@@ -31,7 +32,7 @@ def _load_workspace_manager_module():
     sys.modules.setdefault("Card", card_module)
 
     bin_package = types.ModuleType("bin")
-    bin_package.__path__ = []
+    bin_package.__path__ = [str(Path(__file__).resolve().parents[1] / "bin")]
     sys.modules.setdefault("bin", bin_package)
 
     config_directory_manager = types.ModuleType("bin.config_directory_manager")
@@ -81,6 +82,9 @@ def _load_tts_script_generator_module():
 
 class WorkspacePathNormalizationTests(unittest.TestCase):
     def setUp(self):
+        modules = mock.patch.dict(sys.modules)
+        modules.start()
+        self.addCleanup(modules.stop)
         self.workspace_module = _load_workspace_manager_module()
         self.WorkspaceManager = self.workspace_module.WorkspaceManager
         self.tts_module = _load_tts_script_generator_module()

@@ -16,7 +16,17 @@
         </n-button>
       </div>
     </template>
-    <n-input :value="value" @update:value="$emit('update:value', $event)"
+    <n-input v-if="field.key === 'name'" :value="plainName" @update:value="updateName"
+      :placeholder="$t('cardEditor.field.pleaseEnter', { name: getCleanFieldName(field.name) })">
+      <template #prefix>
+        <n-button text size="small" :type="uniqueName ? 'primary' : 'default'"
+          :title="t('bodyRichTextEditor.iconLabels.unique')" :aria-label="t('bodyRichTextEditor.iconLabels.unique')"
+          :aria-pressed="uniqueName" @mousedown.prevent @click="toggleUnique">
+          <span aria-hidden="true" class="unique-symbol" :class="{ inactive: !uniqueName }">🏅</span>
+        </n-button>
+      </template>
+    </n-input>
+    <n-input v-else :value="value" @update:value="$emit('update:value', $event)"
       :placeholder="field.key === 'build_code' ? $t('cardEditor.field.autoCode') : $t('cardEditor.field.pleaseEnter', { name: getCleanFieldName(field.name) })" />
   </n-form-item>
 
@@ -341,6 +351,16 @@ const emit = defineEmits<{
 }>();
 
 const { t, locale } = useI18n();
+const uniqueName = computed(() => /<独特>|🏅/.test(String(props.value ?? '')));
+const plainName = computed(() => String(props.value ?? '').replace(/<独特>|🏅/g, ''));
+function updateName(name: string) {
+  const unique = uniqueName.value || /<独特>|🏅/.test(name);
+  emit('update:value', (unique ? '<独特>' : '') + name.replace(/<独特>|🏅/g, ''));
+}
+function toggleUnique() {
+  emit('update:value', (uniqueName.value ? '' : '<独特>') + plainName.value);
+}
+
 const message = useMessage();
 const imageError = ref('');
 const imageDimensions = ref('');
@@ -489,6 +509,8 @@ const handleFileChange = async (data: { file: UploadFileInfo; fileList: UploadFi
 </script>
 
 <style scoped>
+.unique-symbol { font: 16px/1 'ArkhamTextIcons'; padding: 3px; }
+.unique-symbol.inactive { opacity: .48; }
 .card-link {
   display: flex;
   align-items: stretch;

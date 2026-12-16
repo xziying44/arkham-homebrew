@@ -22,7 +22,7 @@ import { computed, useId } from 'vue';
 import { NSwitch } from 'naive-ui';
 import { useI18n } from 'vue-i18n';
 
-const keys = ['permanent', 'exceptional', 'myriad', 'exile'] as const;
+const keys = ['permanent', 'exceptional', 'myriad', 'limit_one_per_deck', 'exile'] as const;
 type TagKey = typeof keys[number];
 type CardTags = Record<TagKey, boolean>;
 const props = defineProps<{
@@ -39,6 +39,7 @@ const tags = computed<CardTags>(() => {
     permanent: !!face?.permanent,
     exceptional: !!face?.exceptional,
     myriad: !!face?.myriad,
+    limit_one_per_deck: !!face?.limit_one_per_deck,
     exile: !!face?.exile
   };
 });

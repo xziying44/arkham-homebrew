@@ -1253,7 +1253,7 @@ class Card2ArkhamDBConverter:
             # 设置deck_limit
             flags = self._get_special_flags()
             card_id = self._extract_code_from_gmnotes()
-            if flags["exceptional"]:
+            if flags["exceptional"] or self.card_data.get("limit_one_per_deck"):
                 card_data["deck_limit"] = 1
             elif card_data.get("myriad"):
                 # 多重（myriad）默认可带 3 张：arkham.build 的 cardLimit 直接读 deck_limit，

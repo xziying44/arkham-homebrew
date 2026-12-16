@@ -17,7 +17,7 @@ export default {
     uploadToGithub: '一键上传到GitHub',
     generateTTS: '生成TTS文件',
     copyUrl: '复制URL',
-    openSteamWorkshop: '打开Steam Workshop'
+    cloudHelp: "查看 TTS 官方图解"
   },
   panels: {
     myDecks: '我的牌库',
@@ -138,9 +138,10 @@ export default {
     imageHost: {
       title: '选择图床服务',
       steam: {
+        invalidUrl: "请粘贴图片直链，创意工坊页面和制卡器临时地址不可用。",
         name: 'Steam 云存储',
-        description: '推荐：使用Steam Workshop云存储，稳定可靠',
-        instruction: '请先将图片上传到Steam Workshop，然后将获取到的图片URL地址填写到下方。'
+        description: "使用 TTS 云管理器上传正反面拼图",
+        instruction: "在 TTS 空桌打开 Upload → Cloud Manager，点击文件夹图标，分别上传上一步的正面和背面拼图。点击每张云端图片复制直链，按顺序粘贴到下方。无需发布创意工坊。"
       },
       github: {
         name: 'GitHub图床',
@@ -176,7 +177,7 @@ export default {
       frontImageUrl: '正面图片URL',
       backImageUrl: '背面图片URL',
       description: 'TTS文件将会生成到以下位置：',
-      location: '我的文档/My Games/Tabletop Simulator/Saves/Saved Objects/阿卡姆姬制作/',
+      location: "Tabletop Simulator/Saves/Saved Objects/阿卡姆姬制作/",
       includes: '文件包含：',
       includesList: {
         config: 'TTS JSON配置文件（包含完整的牌组数据和脚本）',

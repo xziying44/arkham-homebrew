@@ -28,7 +28,7 @@
             <div class="package-info">
               <div class="package-name">{{ pkg.meta.name }}</div>
               <div class="package-meta">
-                {{ pkg.meta.language === 'zh' ? '中文' : '英文' }} · {{ formatPackageTypes(pkg.meta.types) }}
+                {{ languageLabel(pkg.meta.language) }} · {{ formatPackageTypes(pkg.meta.types) }}
                 <span class="author">{{ pkg.meta.author }}</span>
               </div>
             </div>
@@ -40,7 +40,7 @@
       </div>
 
       <!-- 右侧内容包编辑器 -->
-      <PackageEditor ref="editor" v-if="selectedPackage" :key="selectedPackage.path" :package="selectedPackage" :saving="saving"
+      <PackageEditor ref="editor" :language-options="languageOptions" v-if="selectedPackage" :key="selectedPackage.path" :package="selectedPackage" :saving="saving"
         @save="savePackage" @update:package="updateSelectedPackage" @open-card="handleOpenCard" />
 
       <!-- 当没有选择内容包时显示的提示 -->
@@ -203,7 +203,10 @@ import {
   CreateOutline
 } from '@vicons/ionicons5';
 import { v4 as uuidv4 } from 'uuid';
+import { packageFiles } from '@/utils/packageFiles';
 import { WorkspaceService } from '@/api';
+import { LanguageConfigService } from '@/api/language-config-service';
+import { getLanguageOptions } from '@/types/content-package';
 import PackageEditor from '@/components/PackageEditor.vue';
 import type {
   ContentPackage,
@@ -300,10 +303,23 @@ const createRules = computed((): FormRules => ({
 }));
 
 // 本地化的语言选项
-const languageOptions = computed(() => [
-  { label: t('contentPackage.languages.zh'), value: 'zh' },
-  { label: t('contentPackage.languages.en'), value: 'en' }
-]);
+const configuredLanguages = ref<{ code: string; name: string }[]>([]);
+const languageOptions = computed(() => {
+  const fallback = getLanguageOptions(t);
+  if (!configuredLanguages.value.length) return fallback;
+  return configuredLanguages.value.map(({ code, name }) => ({
+    value: code, label: fallback.find(item => item.value === code)?.label || name || code
+  }));
+});
+const languageLabel = (code: string) => languageOptions.value.find(item => item.value === code)?.label || code;
+onMounted(async () => {
+  try {
+    const { config } = await LanguageConfigService.getLanguageConfig();
+    if (Array.isArray(config)) configuredLanguages.value = config;
+  } catch (error) {
+    console.warn('Could not load card languages', error);
+  }
+});
 
 // 本地化的内容包类型选项
 const packageTypeOptions = computed(() => [
@@ -336,36 +352,26 @@ const loadPackages = async (notify = false) => {
     await ensureContentPackageDirectory();
 
     const response = await WorkspaceService.getFileTree();
-    const contentPackageNode = findContentPackageNode(response.fileTree);
+    const packages: ContentPackageFile[] = [];
+    for (const file of packageFiles(response.fileTree)) {
+      try {
+        const content = await WorkspaceService.getFileContent(file.path);
+        const packageData: ContentPackage = JSON.parse(content);
 
-    if (contentPackageNode && contentPackageNode.children) {
-      const packageFiles = contentPackageNode.children.filter(
-        (file: any) => file.label.endsWith('.pack')
-      );
-
-      const packages: ContentPackageFile[] = [];
-      for (const file of packageFiles) {
-        try {
-          const content = await WorkspaceService.getFileContent(file.path);
-          const packageData: ContentPackage = JSON.parse(content);
-
-          packages.push({
-            name: packageData.meta.name,
-            path: file.path,
-            meta: packageData.meta,
-            banner_base64: packageData.banner_base64,
-            cards: packageData.cards || [],
-            encounter_sets: packageData.encounter_sets || []  // ✅ 添加这行
-          });
-        } catch (error) {
-          console.error(`加载内容包文件失败: ${file.path}`, error);
-        }
+        packages.push({
+          name: packageData.meta.name,
+          path: file.path,
+          meta: packageData.meta,
+          banner_base64: packageData.banner_base64,
+          cards: packageData.cards || [],
+          encounter_sets: packageData.encounter_sets || []  // ✅ 添加这行
+        });
+      } catch (error) {
+        console.error(`加载内容包文件失败: ${file.path}`, error);
       }
-
-      packageList.value = packages;
-    } else {
-      packageList.value = [];
     }
+
+    packageList.value = packages;
 
     if (!selectedPackage.value && !notify) {
       const last = readPosition()?.pack;
@@ -378,18 +384,6 @@ const loadPackages = async (notify = false) => {
   } finally {
     loading.value = false;
   }
-};
-
-// 查找ContentPackage节点
-const findContentPackageNode = (node: any): any => {
-  if (node.label === 'ContentPackage') return node;
-  if (node.children) {
-    for (const child of node.children) {
-      const found = findContentPackageNode(child);
-      if (found) return found;
-    }
-  }
-  return null;
 };
 
 // 选择内容包

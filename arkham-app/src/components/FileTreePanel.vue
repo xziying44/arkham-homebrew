@@ -3496,7 +3496,7 @@ defineExpose({
 
 .pane-header {
   flex-shrink: 0;
-  min-height: 50px;
+  min-height: var(--pane-header-h);
   box-sizing: border-box;
   display: flex;
   align-items: center;

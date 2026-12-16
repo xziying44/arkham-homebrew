@@ -374,6 +374,10 @@ export default {
       name: '无数',
       description: '无数卡牌可以在卡组中放入3张，且购买多张时只需花费一份经验'
     },
+    limit_one_per_deck: {
+      label: '每副牌库限1张',
+      description: '导出至 arkham.build 时将牌库上限设为1，保留内容包中的实际张数。'
+    },
     exile: {
       label: '可放逐',
       name: '可放逐',

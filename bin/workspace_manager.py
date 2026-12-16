@@ -2616,42 +2616,6 @@ class WorkspaceManager:
             # 回退到简单打开
             os.startfile(abs_directory_path)
 
-    def _get_tts_save_directory(self) -> Optional[str]:
-        """获取TTS保存目录，不存在则创建"""
-        try:
-            # 获取我的文档路径
-            import os
-            user_home = os.path.expanduser("~")
-            documents_path = os.path.join(user_home, "Documents")
-
-            # 如果Documents目录不存在，尝试中文版本
-            if not os.path.exists(documents_path):
-                documents_path = os.path.join(user_home, "文档")
-
-            if not os.path.exists(documents_path):
-                print("无法找到我的文档目录")
-                return None
-
-            # 构建完整路径
-            tts_path = os.path.join(
-                documents_path,
-                "My Games",
-                "Tabletop Simulator",
-                "Saves",
-                "Saved Objects",
-                "阿卡姆姬制作"
-            )
-
-            # 创建目录（如果不存在）
-            os.makedirs(tts_path, exist_ok=True)
-
-            print(f"TTS保存目录: {tts_path}")
-            return tts_path
-
-        except Exception as e:
-            print(f"创建TTS保存目录失败: {e}")
-            return None
-
     def _generate_tts_cover(self, deck_config: Dict[str, Any]) -> Optional[Image.Image]:
         """生成TTS物品封面图片（256x256，等比缩放，透明背景）"""
         try:
@@ -2822,7 +2786,7 @@ class WorkspaceManager:
                 return False
 
             # 5. 确定保存路径
-            save_dir = self._get_tts_save_directory()
+            save_dir = config_dir_manager.get_tts_save_directory()
             if not save_dir:
                 return False
 
@@ -3022,26 +2986,6 @@ class WorkspaceManager:
             if not result.get("success"):
                 return result
 
-            # 保存到TTS保存目录（Windows系统）
-            if os.name == 'nt':  # Windows系统
-                try:
-                    tts_save_dir = self._get_tts_save_directory()
-                    if tts_save_dir:
-                        # 生成文件名
-                        package_dir = os.path.dirname(package_relative_path)
-                        package_name = os.path.splitext(os.path.basename(package_relative_path))[0]
-                        tts_filename = f"{package_name}_tts.json"
-                        tts_path = os.path.join(tts_save_dir, tts_filename)
-
-                        # 保存JSON文件
-                        with open(tts_path, 'w', encoding='utf-8') as f:
-                            json.dump(result["box_json"], f, indent=2, ensure_ascii=False)
-
-                        result["logs"].append(f"TTS物品已保存到: {tts_path}")
-                        result["tts_path"] = tts_path
-                except Exception as e:
-                    result["logs"].append(f"保存到TTS目录失败（不影响导出）: {e}")
-
             # 保存到内容包目录
             try:
                 package_dir = os.path.dirname(package_relative_path)
@@ -3062,6 +3006,23 @@ class WorkspaceManager:
             except Exception as e:
                 result["logs"].append(f"保存到内容包目录失败: {e}")
                 result["success"] = False
+
+                result["error"] = f"保存到内容包目录失败: {e}"
+                return result
+
+            # The workspace copy is authoritative, including for containers without a TTS mount.
+            try:
+                save_dir = config_dir_manager.get_tts_save_directory()
+                if save_dir:
+                    import shutil
+                    tts_path = os.path.join(save_dir, local_filename)
+                    shutil.copyfile(local_path, tts_path)
+                    result["tts_path"] = tts_path
+                    result["logs"].append(f"TTS物品已保存到: {tts_path}")
+                else:
+                    result["logs"].append("未找到可写的 TTS 收藏目录，已保留内容包目录中的 JSON。")
+            except OSError as e:
+                result["logs"].append(f"保存到TTS目录失败（不影响工作区导出）: {e}")
 
             return result
 

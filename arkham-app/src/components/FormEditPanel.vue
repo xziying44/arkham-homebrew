@@ -883,13 +883,14 @@ const updateDeckOptions = (options) => {
 };
 
 // 处理卡牌标签更新的函数
-const updateCardTags = (tags: { permanent: boolean; exceptional: boolean; myriad: boolean; exile: boolean }) => {
+const updateCardTags = (tags: { permanent: boolean; exceptional: boolean; myriad: boolean; limit_one_per_deck: boolean; exile: boolean }) => {
     // 避免重复更新相同数据
     const currentSideData = currentSide.value === 'back' ? (currentCardData.back || {}) : currentCardData;
     const currentTags = {
         permanent: currentSideData.permanent || false,
         exceptional: currentSideData.exceptional || false,
         myriad: currentSideData.myriad || false,
+        limit_one_per_deck: currentSideData.limit_one_per_deck || false,
         exile: currentSideData.exile || false
     };
 
@@ -900,20 +901,11 @@ const updateCardTags = (tags: { permanent: boolean; exceptional: boolean; myriad
         return;
     }
 
-    // 更新对应面的标签数据
     if (currentSide.value === 'back') {
-        if (!currentCardData.back) {
-            currentCardData.back = {};
-        }
-        currentCardData.back.permanent = tags.permanent;
-        currentCardData.back.exceptional = tags.exceptional;
-        currentCardData.back.myriad = tags.myriad;
-        currentCardData.back.exile = tags.exile;
+        currentCardData.back ??= {};
+        Object.assign(currentCardData.back, tags);
     } else {
-        currentCardData.permanent = tags.permanent;
-        currentCardData.exceptional = tags.exceptional;
-        currentCardData.myriad = tags.myriad;
-        currentCardData.exile = tags.exile;
+        Object.assign(currentCardData, tags);
     }
 
     // 触发防抖预览更新
@@ -1771,7 +1763,7 @@ onUnmounted(() => {
 
 .pane-header {
     flex-shrink: 0;
-    min-height: 50px;
+    min-height: var(--pane-header-h);
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -1849,7 +1841,7 @@ onUnmounted(() => {
 .form-wrapper {
     max-width: 920px;
     margin: auto;
-    padding: 4px clamp(14px, 3cqi, 26px) 22px;
+    padding: 0 clamp(14px, 3cqi, var(--pane-gutter)) 22px;
 }
 
 
@@ -1907,10 +1899,14 @@ onUnmounted(() => {
 }
 
 .form-actions {
+    box-sizing: border-box;
+    min-height: var(--pane-footer-h);
+    flex: none;
     display: flex;
+    align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    padding: 10px 12px;
+    padding: 6px clamp(14px, 3cqi, var(--pane-gutter));
     background: var(--bg-2);
     border-top: 1px solid var(--line);
 }

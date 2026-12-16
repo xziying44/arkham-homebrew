@@ -202,7 +202,7 @@ const goBack = () => mainRef.value?.requestExit();
   align-items: center;
   justify-content: space-between;
   gap: var(--sp3);
-  padding: 0 var(--sp4);
+  padding: 0 var(--sp4) 0 var(--pane-gutter);
   background: var(--bg-2);
   border-bottom: 1px solid var(--line);
   box-sizing: border-box;

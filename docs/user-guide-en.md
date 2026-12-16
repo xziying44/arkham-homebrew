@@ -276,7 +276,7 @@ When you open an existing Content Package, you can add or adjust cards in the **
 
 ### 4.3 Uploading to an Image Host
 
-For TTS, each card image needs a public HTTPS URL. The app can help you upload images to an image host.
+Use a hosting service or follow the Steam Cloud steps under TTS Export.
 
 #### Recommended Image Host: Cloudinary
 
@@ -334,33 +334,19 @@ Typical uses:
 
 ### 4.5 TTS Export
 
-TTS Export generates a `.json` file that Tabletop Simulator can load as a saved object.
+**Content package to Steam Cloud**
 
-#### Export Steps
+1. Update the images, choose **Steam Cloud → Prepare local links → Export TTS items**. Keep the editor running with this workspace open. The links still point to your computer.
+2. Check the export log. A JSON copy remains in the package folder. If no Saved Objects path appears, copy the JSON to the game's `Saves/Saved Objects`. Use `ARKHAM_TTS_SAVED_OBJECTS` to override the folder. In Docker, mount the folder for writing or copy the file manually.
+3. On the same computer, start an empty table. Load the box through **Objects → Saved Objects**. Take the cards out and check both faces. Only load assets you intend to upload.
+4. Go to **Upload → Cloud Manager** (under MOD in some versions), click **Upload All** and wait for success. Put the cards back and right-click **Save Object** to make a new copy.
+5. Share the new copy. Open its `FaceURL` and `BackURL` links on another device. If any still reference `/api/image-host/steam/`, `127.0.0.1`, `localhost` or `file:///`, load those images, upload and save again. The original workspace JSON stays unchanged.
 
-1. Make sure every card has an image URL (either uploaded or manually provided).
-2. In the Content Package page, click `Export TTS Items`.
-3. Configure TTS options:
-   - **Box name**: the container name shown in TTS.
-   - **Auto group**: automatically split into multiple decks by card type.
-   - **Include script**: export Lua scripts for special behavior.
-4. Click `Export` to generate the `.json` file.
+**Deck sheets** Export both sheets in the deck wizard. Use the folder button in [TTS Cloud Manager](https://kb.tabletopsimulator.com/custom-content/cloud-manager/) to upload each sheet. Click each thumbnail to copy its URL. Paste the direct links in front/back order and generate the object. Workshop publication is optional.
 
-#### Import into TTS
+**Languages** Translate both faces in the card editor, save, select the target package language and regenerate the images. Blank fields fall back to the source.
 
-1. Copy the exported `.json` to:
-   - Windows: `Documents\My Games\Tabletop Simulator\Saves\Saved Objects`
-   - macOS: `~/Documents/My Games/Tabletop Simulator/Saves/Saved Objects`
-2. Open Tabletop Simulator.
-3. From the top menu, choose **Objects** → **Saved Objects**.
-4. Refresh the list and load your custom package.
-
-![Screenshot: TTS Export](screenshots/tts-export.png)
-
-Notes:
-
-- Image URLs must be public HTTPS addresses.
-- Double-sided cards are handled automatically (front/back).
+![TTS Export](screenshots/tts-export.png)
 
 ### 4.6 arkham.build Export
 
@@ -665,17 +651,7 @@ Try this:
 
 ### 6.6 TTS Import Looks Wrong
 
-Common issues:
-
-- **No images**: check that image URLs are HTTPS and publicly reachable.
-- **Wrong card size**: make sure you chose the correct card type (standard / horizontal / investigator).
-- **No back side**: ensure the card is configured with an independent back.
-
-Debug steps:
-
-1. Open the image URL in a browser.
-2. Check TTS logs under `%USERPROFILE%\Documents\My Games\Tabletop Simulator\Logs\`.
-3. Try exporting and importing again.
+Open the image link in a browser on the TTS computer. Staged images require a running editor with the same port and workspace. For multiplayer, verify the newly saved JSON as described in 4.5.
 
 ### 6.7 Backing Up Your Workspace
 

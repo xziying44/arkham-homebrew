@@ -3,6 +3,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 
@@ -74,7 +75,7 @@ def _load_server_module():
     sys.modules["PIL"] = pil_module
 
     bin_package = types.ModuleType("bin")
-    bin_package.__path__ = []
+    bin_package.__path__ = [str(Path(__file__).resolve().parents[1] / "bin")]
     sys.modules["bin"] = bin_package
 
     config_directory_manager = types.ModuleType("bin.config_directory_manager")
@@ -128,6 +129,9 @@ def _load_server_module():
 
 class SteamCloudRoutesTests(unittest.TestCase):
     def setUp(self):
+        modules = mock.patch.dict(sys.modules)
+        modules.start()
+        self.addCleanup(modules.stop)
         self.server = _load_server_module()
 
     def _build_workspace(self, workspace_path: str):
@@ -211,10 +215,12 @@ class SteamCloudRoutesTests(unittest.TestCase):
 
     def test_steam_route_rejects_path_outside_workspace(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            outside_file = Path(tmpdir).parent / "outside.jpg"
+            root = Path(tmpdir) / "workspace"
+            root.mkdir()
+            outside_file = Path(tmpdir) / "outside.jpg"
             outside_file.write_bytes(b"test-image")
 
-            self.server.current_workspace = self._build_workspace(tmpdir)
+            self.server.current_workspace = self._build_workspace(str(root))
 
             response = self.server.serve_steam_cloud_image("../outside.jpg")
             payload, status = self._unwrap_response(response)

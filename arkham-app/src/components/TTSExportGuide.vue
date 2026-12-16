@@ -144,12 +144,15 @@
                                 <n-alert type="info" :title="t('common.instructions')">
                                     {{ t('deckBuilder.ttsExport.imageHost.steam.instruction') }}
                                     <template #action>
-                                        <n-button text type="primary" @click="openSteamWorkshop">
-                                            {{ t('deckBuilder.actions.openSteamWorkshop') }}
+                                        <n-button text type="primary" @click="cloudHelp">
+                                            {{ t('deckBuilder.actions.cloudHelp') }}
                                         </n-button>
                                     </template>
                                 </n-alert>
 
+                                <n-alert v-if="[ttsInfo.frontImageUrl, ttsInfo.backImageUrl].some(url => url && !isRemoteImage(url))" type="warning">
+                                    {{ t('deckBuilder.ttsExport.imageHost.steam.invalidUrl') }}
+                                </n-alert>
                                 <div class="url-inputs">
                                     <n-form-item :label="t('deckBuilder.ttsExport.imageHost.urls.frontImage')" required>
                                         <n-input-group>
@@ -394,6 +397,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
+import { isRemoteImage } from '@/utils/ttsImages';
 import { useMessage } from 'naive-ui';
 import { useI18n } from 'vue-i18n';
 import {
@@ -516,7 +520,7 @@ const uploadResult = ref<{
 } | null>(null);
 
 const isStep2Valid = computed(() => {
-    return ttsInfo.value.frontImageUrl && ttsInfo.value.backImageUrl;
+    return isRemoteImage(ttsInfo.value.frontImageUrl) && isRemoteImage(ttsInfo.value.backImageUrl);
 });
 
 // 第三步：生成TTS文件
@@ -595,6 +599,7 @@ const attemptSilentLogin = async () => {
 // 选择图床服务
 const selectImageHost = (type: 'steam' | 'github') => {
     imageHostType.value = type;
+    ttsInfo.value.imageSource = type;
     uploadResult.value = null; // 清空之前的上传结果
     
     // 如果选择GitHub图床且当前未登录，重新检查状态
@@ -714,9 +719,9 @@ const openExportDirectory = async () => {
     }
 };
 
-// 第二步：打开Steam Workshop
-const openSteamWorkshop = () => {
-    window.open('https://steamcommunity.com/workshop/', '_blank');
+// 第二步：打开 TTS 云管理器教程
+const cloudHelp = () => {
+    window.open('https://kb.tabletopsimulator.com/custom-content/cloud-manager/', '_blank', 'noopener,noreferrer');
 };
 
 // 第二步：上传到GitHub图床 (增强版本)

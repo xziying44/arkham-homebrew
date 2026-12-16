@@ -3,14 +3,14 @@
     <!-- 图床选择 -->
     <div class="upload-section">
       <h4>{{ $t('contentPackage.upload.dialog.selectImageHost') }}</h4>
-      <n-radio-group :value="selectedHost" @update:value="handleHostChange" size="medium">
+      <n-radio-group :value="selectedHost" @update:value="handleHostChange" size="medium" :disabled="isUploading">
         <n-radio-button value="cloudinary">Cloudinary</n-radio-button>
         <n-radio-button value="imgbb">ImgBB</n-radio-button>
         <n-radio-button value="steam">{{ $t('contentPackage.upload.dialog.steamMode') }}</n-radio-button>
         <n-radio-button value="local">{{ $t('contentPackage.upload.dialog.localMode') }}</n-radio-button>
       </n-radio-group>
       <div v-if="selectedHost === 'steam'" class="steam-info">
-        <n-alert type="success" size="small">
+        <n-alert type="info" size="small">
           <template #icon>
             <n-icon :component="InformationCircleOutline" />
           </template>
@@ -151,7 +151,7 @@
             <n-descriptions-item :label="getUploadedLabel()">
               <n-tag type="success" size="small">{{ getUploadedCount() }}</n-tag>
             </n-descriptions-item>
-            <n-descriptions-item label="待上传">
+            <n-descriptions-item :label="$t('contentPackage.upload.status.pending')">
               <n-tag type="warning" size="small">{{ getPendingCount() }}</n-tag>
             </n-descriptions-item>
           </n-descriptions>
@@ -207,36 +207,7 @@
       </div>
     </div>
 
-    <div v-if="selectedHost === 'steam'" class="upload-section">
-      <h4>{{ $t('contentPackage.upload.dialog.steamGuideTitle') }}</h4>
-      <n-alert type="warning" style="margin-bottom: 1rem;">
-        <template #icon>
-          <n-icon :component="InformationCircleOutline" />
-        </template>
-        {{ $t('contentPackage.upload.dialog.steamGuideWarning') }}
-      </n-alert>
-
-      <ol class="steam-guide-list">
-        <li>{{ $t('contentPackage.upload.dialog.steamGuideStep1') }}</li>
-        <li>{{ $t('contentPackage.upload.dialog.steamGuideStep2') }}</li>
-        <li>{{ $t('contentPackage.upload.dialog.steamGuideStep3') }}</li>
-        <li>{{ $t('contentPackage.upload.dialog.steamGuideStep4') }}</li>
-        <li>{{ $t('contentPackage.upload.dialog.steamGuideStep5') }}</li>
-        <li>{{ $t('contentPackage.upload.dialog.steamGuideStep6') }}</li>
-        <li>{{ $t('contentPackage.upload.dialog.steamGuideStep7') }}</li>
-      </ol>
-
-      <div class="steam-guide-images">
-        <figure class="steam-guide-image-card">
-          <img :src="steamCloudGuide01" :alt="$t('contentPackage.upload.dialog.steamGuideImage1Alt')" />
-          <figcaption>{{ $t('contentPackage.upload.dialog.steamGuideImage1Alt') }}</figcaption>
-        </figure>
-        <figure class="steam-guide-image-card">
-          <img :src="steamCloudGuide02" :alt="$t('contentPackage.upload.dialog.steamGuideImage2Alt')" />
-          <figcaption>{{ $t('contentPackage.upload.dialog.steamGuideImage2Alt') }}</figcaption>
-        </figure>
-      </div>
-    </div>
+    <SteamUploadGuide v-if="selectedHost === 'steam'" />
 
     <!-- 上传进度 -->
     <div v-if="isUploading" class="upload-section">
@@ -268,7 +239,7 @@
         <template #icon>
           <n-icon :component="InformationCircleOutline" />
         </template>
-        {{ $t('contentPackage.upload.dialog.ttsExportReady') }}
+        {{ selectedHost === 'steam' ? tr('staged') : $t('contentPackage.upload.dialog.ttsExportReady') }}
       </n-alert>
       <n-button type="primary" @click="handleRequestTtsExport" :loading="props.ttsExporting">
         {{ $t('contentPackage.export.tts.exportTTSItems') }}
@@ -278,6 +249,8 @@
 </template>
 
 <script setup lang="ts">
+import SteamUploadGuide from './SteamUploadGuide.vue';
+import { isLocalImage, isRemoteImage } from '@/utils/ttsImages';
 import { packageImageId } from '@/types/content-package';
 import { exportIcon } from '@/api/card-icons';
 import { ref, computed, watch, onMounted, nextTick } from 'vue';
@@ -293,8 +266,6 @@ import type { ImageHostType } from '@/api/types';
 import type { ContentPackageCard, EncounterSet } from '@/types/content-package';
 import { useI18n } from 'vue-i18n';
 import { v4 as uuidv4 } from 'uuid';
-import steamCloudGuide01 from '@/assets/steam-cloud/01.png';
-import steamCloudGuide02 from '@/assets/steam-cloud/02.png';
 
 export type UploadType = 'banner' | 'card' | 'encounter';
 
@@ -308,7 +279,7 @@ interface Props {
 }
 
 interface Emits {
-  (e: 'confirm', updatedPackage: any): void;
+  (e: 'confirm', updatedPackage: any, host: ImageHostType): void;
   (e: 'cancel'): void;
   (e: 'fail', payload: { message: string; code?: number; host?: string; uploadType: UploadType; isBatch: boolean; itemName?: string }): void;
   (e: 'request-export-tts'): void;
@@ -319,6 +290,8 @@ const emit = defineEmits<Emits>();
 
 const message = useMessage();
 const { t } = useI18n();
+const tr = (key: string, params: Record<string, string | number> = {}) => t('contentPackage.upload.dialog.' + key, params);
+const done = computed(() => tr(selectedHost.value === 'steam' ? 'staged' : selectedHost.value === 'local' ? 'saved' : 'complete'));
 
 // 本地化辅助函数
 const tMessage = (key: string, params?: Record<string, string | number>) => {
@@ -336,7 +309,7 @@ const buildErrorDetail = (error: unknown) => {
       : error.message;
     return { code: backendCode ?? error.code, message: mergedMsg };
   }
-  const rawMessage = (error as any)?.message || String(error || '未知错误');
+  const rawMessage = (error as any)?.message || String(error || tr('unknown'));
   return { message: rawMessage };
 };
 
@@ -344,10 +317,10 @@ const emitFail = (error: unknown, context: { phase: string; itemName?: string })
   const detail = buildErrorDetail(error);
   const segments = [
     context.phase,
-    context.itemName ? `目标: ${context.itemName}` : '',
-    detail.code ? `错误码: ${detail.code}` : '',
-    `图床: ${selectedHost.value}`,
-    `原因: ${detail.message}`
+    context.itemName ? tr('target', { name: context.itemName }) : '',
+    detail.code ? tr('code', { code: detail.code }) : '',
+    tr('host', { name: selectedHost.value }),
+    tr('reason', { msg: detail.message })
   ].filter(Boolean);
   const composed = segments.join(' | ');
   addLog(composed, 'error');
@@ -362,7 +335,7 @@ const emitFail = (error: unknown, context: { phase: string; itemName?: string })
 };
 
 // 上传状态
-const selectedHost = ref<ImageHostType>('cloudinary');
+const selectedHost = ref<ImageHostType>('steam');
 const userSelectedHost = ref(false); // 标记用户是否手动选择过图床
 const exportFormat = ref<'JPG' | 'PNG'>('JPG');
 const exportQuality = ref(95);
@@ -401,12 +374,12 @@ const currentConfig = computed(() => {
 // 计算项目状态
 const hasCloudUrl = (item: any): boolean => {
   const url = getItemUrl(item);
-  return !!(url?.startsWith('http://') || url?.startsWith('https://'));
+  return props.uploadType === 'card' ? isRemoteImage(item.front_url) && isRemoteImage(item.back_url) : isRemoteImage(url);
 };
 
 const hasLocalUrl = (item: any): boolean => {
   const url = getItemUrl(item);
-  return !!(url?.startsWith('file:///'));
+  return isLocalImage(url) || isLocalImage(item.back_url);
 };
 
 const getItemUrl = (item: any): string | undefined => {
@@ -434,21 +407,7 @@ const getUploadTitle = (): string => {
 
 // 获取批量信息
 const getBatchInfo = (): string => {
-  const total = uploadItems.value.length;
-  const uploaded = getUploadedCount();
-  const pending = getPendingCount();
-
-  if (props.uploadType === 'card') {
-    return uploaded > 0
-      ? `将上传 ${pending} 张新卡牌，重新上传 ${uploaded} 张已有卡牌`
-      : `将重新上传 ${uploaded} 张卡牌到云端`;
-  } else if (props.uploadType === 'encounter') {
-    return uploaded > 0
-      ? `将上传 ${pending} 个新遭遇组，重新上传 ${uploaded} 个已有遭遇组`
-      : `将重新上传 ${uploaded} 个遭遇组到云端`;
-  }
-
-  return `将上传 ${total} 个项目`;
+  return tr('batch', { total: uploadItems.value.length, pending: getPendingCount(), uploaded: getUploadedCount() });
 };
 
 const getTotalLabel = (): string => {
@@ -510,7 +469,7 @@ const getWorkspaceAbsolutePath = async (): Promise<string> => {
     if (workspacePath) {
       return workspacePath;
     }
-    throw new Error('无法获取工作空间路径');
+    throw new Error(tr('workspace'));
   } catch (error) {
     console.error('获取工作空间路径失败:', error);
     throw error;
@@ -555,7 +514,6 @@ const saveConfig = async () => {
   try {
     // 本地模式不需要保存配置
     if (selectedHost.value === 'local' || selectedHost.value === 'steam') {
-      addLog(tMessage('contentPackage.upload.success.localModeNoSave'), 'info');
       return;
     }
 
@@ -601,7 +559,7 @@ const uploadBanner = async () => {
     resetUploadState();
     isUploading.value = true;
     uploadProgress.value = 0;
-    uploadStatus.value = tMessage('contentPackage.upload.dialog.preparingUpload');
+    uploadStatus.value = tr('prepare');
     uploadLogs.value = [];
 
     // 验证配置
@@ -612,7 +570,7 @@ const uploadBanner = async () => {
     // 保存配置
     await saveConfig();
     uploadProgress.value = 20;
-    uploadStatus.value = tMessage('contentPackage.upload.dialog.configSaved');
+    uploadStatus.value = tr('prepare');
 
     // 检查是否有base64数据
     if (!currentItem.value.banner_base64) {
@@ -637,7 +595,7 @@ const uploadBanner = async () => {
     });
 
     uploadProgress.value = 60;
-    uploadStatus.value = '准备上传到云端...';
+    uploadStatus.value = tr('prepare');
 
     // 依据包唯一标识生成唯一的线上文件名，避免跨包覆盖
     const pkgMeta = (props.config && props.config.meta) ? props.config.meta : {};
@@ -673,7 +631,7 @@ const uploadBanner = async () => {
     }
 
     uploadProgress.value = 80;
-    uploadStatus.value = '更新内容包数据...';
+    uploadStatus.value = tr('update');
 
     // 更新内容包的banner_url，并清理本地base64以防回退干扰
     const updatedPackage = {
@@ -687,16 +645,16 @@ const uploadBanner = async () => {
       banner_base64: ''
     };
 
-    emit('confirm', updatedPackage);
-    addLog('封面上传完成', 'info');
+    emit('confirm', updatedPackage, selectedHost.value);
+    addLog(done.value, 'info');
     uploadSucceeded.value = true;
 
     uploadProgress.value = 100;
-    uploadStatus.value = '上传成功';
+    uploadStatus.value = done.value;
 
   } catch (error) {
     console.error('上传封面失败:', error);
-    emitFail(error, { phase: '封面上传', itemName: currentItem.value?.meta?.name || currentItem.value?.meta?.code || 'banner' });
+    emitFail(error, { phase: tr('bannerPhase'), itemName: currentItem.value?.meta?.name || currentItem.value?.meta?.code || 'banner' });
   } finally {
     isUploading.value = false;
   }
@@ -708,7 +666,7 @@ const uploadSingleItem = async (item: any) => {
     resetUploadState();
     isUploading.value = true;
     uploadProgress.value = 0;
-    uploadStatus.value = tMessage('contentPackage.upload.dialog.preparingUpload');
+    uploadStatus.value = tr('prepare');
     uploadLogs.value = [];
 
     // 验证配置
@@ -719,18 +677,19 @@ const uploadSingleItem = async (item: any) => {
     // 保存配置
     await saveConfig();
     uploadProgress.value = 20;
-    uploadStatus.value = tMessage('contentPackage.upload.dialog.configSaved');
+    uploadStatus.value = tr('prepare');
 
     if (props.uploadType === 'card') {
       await uploadCard(item);
     } else if (props.uploadType === 'encounter') {
       await uploadEncounter(item);
     }
+    uploadSucceeded.value = true;
 
   } catch (error) {
     console.error('上传失败:', error);
     emitFail(error, {
-      phase: props.uploadType === 'card' ? '卡牌上传' : '遭遇组上传',
+      phase: props.uploadType === 'card' ? tr('cardPhase') : tr('encounterPhase'),
       itemName: getItemName(currentItem.value)
     });
   } finally {
@@ -763,7 +722,7 @@ const uploadCard = async (card: ContentPackageCard) => {
   const savedFiles = result.saved_files;
 
   uploadProgress.value = 60;
-  uploadStatus.value = '准备上传到云端...';
+  uploadStatus.value = tr('prepare');
 
   // 检查背面卡牌类型
   const backCardType = parsedCard.back?.type || '';
@@ -835,7 +794,7 @@ const uploadCard = async (card: ContentPackageCard) => {
   for (const [filePath, onlineName] of filesToUpload.entries()) {
     try {
       uploadedCount++;
-      uploadStatus.value = `上传图片 ${uploadedCount}/${totalFiles}...`;
+      uploadStatus.value = tr('progress', { count: uploadedCount, total: totalFiles });
 
       const url = await uploadSingleImage(filePath, onlineName);
 
@@ -854,10 +813,10 @@ const uploadCard = async (card: ContentPackageCard) => {
         uploadedUrls.back_url = url;
       }
 
-      addLog(`图片上传成功: ${onlineName}`, 'info');
+      addLog(tr('ready', { name: onlineName }), 'info');
     } catch (error) {
       const detail = buildErrorDetail(error);
-      const failMsg = [`图片上传失败: ${onlineName}`, detail.code ? `错误码: ${detail.code}` : '', `图床: ${selectedHost.value}`, `原因: ${detail.message}`].filter(Boolean).join(' | ');
+      const failMsg = [tr('failure', { name: onlineName }), detail.code ? tr('code', { code: detail.code }) : '', tr('host', { name: selectedHost.value }), tr('reason', { msg: detail.message })].filter(Boolean).join(' | ');
       addLog(failMsg, 'error');
       hadError = true;
       if (!firstError) {
@@ -867,10 +826,10 @@ const uploadCard = async (card: ContentPackageCard) => {
   }
 
   uploadProgress.value = 80;
-  uploadStatus.value = '更新内容包数据...';
+  uploadStatus.value = tr('update');
 
   // 更新卡牌的云端URL
-  const updatedPackage = { ...props.config };
+  const updatedPackage = { ...props.config, cards: [...(props.config?.cards ?? [])], encounter_sets: [...(props.config?.encounter_sets ?? [])] };
   const cardIndex = updatedPackage.cards?.findIndex(c => c.filename === card.filename);
   if (cardIndex !== undefined && cardIndex >= 0) {
     const existing = updatedPackage.cards![cardIndex] || {};
@@ -893,13 +852,13 @@ const uploadCard = async (card: ContentPackageCard) => {
   }
 
   if (hadError) {
-    throw new Error(firstError || `卡牌 ${card.filename} 部分图片上传失败`);
+    throw new Error(firstError || tr('failure', { name: card.filename }));
   }
 
-  emit('confirm', updatedPackage);
-  addLog('卡牌上传完成', 'info');
+  emit('confirm', updatedPackage, selectedHost.value);
+  addLog(done.value, 'info');
   uploadProgress.value = 100;
-  uploadStatus.value = '上传成功';
+  uploadStatus.value = done.value;
 };
 
 // 上传遭遇组
@@ -913,7 +872,7 @@ const uploadEncounter = async (encounter: EncounterSet) => {
   }
 
   uploadProgress.value = 60;
-  uploadStatus.value = '准备上传到云端...';
+  uploadStatus.value = tr('prepare');
 
   const onlineName = `${encounter.name.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, '_')}_icon`;
 
@@ -940,12 +899,12 @@ const uploadEncounter = async (encounter: EncounterSet) => {
       iconUrl = result.data.url;
       addLog(tMessage('contentPackage.upload.dialog.imageUploadSuccessUrl', { url: result.data.url }), 'info');
     } else {
-      throw new Error(result.msg || '上传失败');
+      throw new Error(result.msg || tr('failed'));
     }
   }
 
   uploadProgress.value = 80;
-  uploadStatus.value = '更新内容包数据...';
+  uploadStatus.value = tr('update');
 
   // 更新内容包的遭遇组信息
   const updatedPackage = {
@@ -961,24 +920,24 @@ const uploadEncounter = async (encounter: EncounterSet) => {
     }) || []
   };
 
-  emit('confirm', updatedPackage);
-  addLog('遭遇组图标上传完成', 'info');
+  emit('confirm', updatedPackage, selectedHost.value);
+  addLog(done.value, 'info');
   uploadProgress.value = 100;
-  uploadStatus.value = '上传成功';
+  uploadStatus.value = done.value;
 };
 
 // 批量上传
 const batchUpload = async () => {
   const itemsToUpload = uploadItems.value;
   if (itemsToUpload.length === 0) {
-    message.warning('没有需要上传的项目');
+    message.warning(tr('empty'));
     return;
   }
 
   isUploading.value = true;
   resetUploadState();
   uploadProgress.value = 0;
-  uploadStatus.value = '准备批量上传...';
+  uploadStatus.value = tr('prepare');
   uploadLogs.value = [];
 
   try {
@@ -990,13 +949,13 @@ const batchUpload = async () => {
     // 保存配置
     await saveConfig();
     uploadProgress.value = 10;
-    uploadStatus.value = tMessage('contentPackage.upload.dialog.configSaved');
+    uploadStatus.value = tr('prepare');
 
     // 使用用户选择的图床类型
     const selectedHostType = selectedHost.value;
 
     uploadProgress.value = 20;
-    uploadStatus.value = '开始批量上传...';
+    uploadStatus.value = tr('prepare');
 
     const totalItems = itemsToUpload.length;
     let successCount = 0;
@@ -1005,7 +964,7 @@ const batchUpload = async () => {
     let firstFailItemName = '';
 
     // 更新包数据
-    const updatedPackage = { ...props.config };
+    const updatedPackage = { ...props.config, cards: [...(props.config?.cards ?? [])], encounter_sets: [...(props.config?.encounter_sets ?? [])] };
 
     // 逐个上传项目
     for (let i = 0; i < itemsToUpload.length; i++) {
@@ -1013,7 +972,7 @@ const batchUpload = async () => {
 
       try {
         uploadProgress.value = 20 + Math.round(((i + 1) / totalItems) * 70);
-        uploadStatus.value = `正在上传: ${getItemName(item)} (${i + 1}/${totalItems})`;
+        uploadStatus.value = tr('working', { name: getItemName(item), count: i + 1, total: totalItems });
 
         if (props.uploadType === 'card') {
           await uploadCardInBatch(item, updatedPackage, selectedHostType);
@@ -1022,12 +981,12 @@ const batchUpload = async () => {
         }
 
         successCount++;
-        addLog(`${getItemName(item)} 上传成功`, 'info');
+        addLog(tr('ready', { name: getItemName(item) }), 'info');
 
       } catch (error) {
         console.error(`上传失败: ${getItemName(item)}`, error);
         const detail = buildErrorDetail(error);
-        const failMsg = [`${getItemName(item)} 上传失败`, detail.code ? `错误码: ${detail.code}` : '', `图床: ${selectedHostType}`, `原因: ${detail.message}`].filter(Boolean).join(' | ');
+        const failMsg = [tr('failure', { name: getItemName(item) }), detail.code ? tr('code', { code: detail.code }) : '', tr('host', { name: selectedHostType }), tr('reason', { msg: detail.message })].filter(Boolean).join(' | ');
         addLog(failMsg, 'error');
         failureCount++;
         if (!firstFailItemName) {
@@ -1041,29 +1000,29 @@ const batchUpload = async () => {
     }
 
     if (failureCount > 0) {
-      const summary = `批量上传完成，但存在失败：成功 ${successCount}/${totalItems}，失败 ${failureCount}/${totalItems}`;
+      const summary = tr('partial', { count: successCount, total: totalItems, failed: failureCount });
       addLog(summary, 'error');
       if (failureReasons.length > 0) {
-        addLog(`首个失败原因：${failureReasons[0]}`, 'error');
+        addLog(tr('reason', { msg: failureReasons[0] }), 'error');
       }
-      emitFail(new Error(summary), { phase: '批量上传', itemName: firstFailItemName || undefined });
+      emitFail(new Error(summary), { phase: tr('batchPhase'), itemName: firstFailItemName || undefined });
       return;
     }
 
     uploadProgress.value = 100;
-    uploadStatus.value = '批量上传完成';
+    uploadStatus.value = done.value;
 
     // 显示结果
-    addLog(tMessage('contentPackage.upload.dialog.batchUploadComplete'), 'info');
+    addLog(done.value, 'info');
 
-    emit('confirm', updatedPackage);
+    emit('confirm', updatedPackage, selectedHost.value);
     uploadSucceeded.value = true;
 
     // 消息提示已移至PackageEditor的handleUploadConfirm方法中统一处理
 
   } catch (error) {
     console.error('批量上传失败:', error);
-    emitFail(error, { phase: '批量上传' });
+    emitFail(error, { phase: tr('batchPhase') });
   } finally {
     isUploading.value = false;
   }
@@ -1169,7 +1128,7 @@ const uploadCardInBatch = async (card: ContentPackageCard, updatedPackage: any, 
         if (uploadResult.code === 0 && uploadResult.data?.url) {
           url = uploadResult.data.url;
         } else {
-          throw new Error(uploadResult.msg || '上传失败');
+          throw new Error(uploadResult.msg || tr('failed'));
         }
       }
 
@@ -1188,10 +1147,10 @@ const uploadCardInBatch = async (card: ContentPackageCard, updatedPackage: any, 
         uploadedUrls.back_url = url;
       }
 
-      addLog(`图片上传成功: ${onlineName}`, 'info');
+      addLog(tr('ready', { name: onlineName }), 'info');
     } catch (error) {
       const detail = buildErrorDetail(error);
-      const failMsg = [`图片上传失败: ${onlineName}`, detail.code ? `错误码: ${detail.code}` : '', `图床: ${selectedHostType}`, `原因: ${detail.message}`].filter(Boolean).join(' | ');
+      const failMsg = [tr('failure', { name: onlineName }), detail.code ? tr('code', { code: detail.code }) : '', tr('host', { name: selectedHostType }), tr('reason', { msg: detail.message })].filter(Boolean).join(' | ');
       addLog(failMsg, 'error');
       hadError = true;
       if (!firstError) {
@@ -1222,7 +1181,7 @@ const uploadCardInBatch = async (card: ContentPackageCard, updatedPackage: any, 
   }
 
   if (hadError) {
-    throw new Error(firstError || `卡牌 ${card.filename} 部分图片上传失败`);
+    throw new Error(firstError || tr('failure', { name: card.filename }));
   }
 };
 
@@ -1254,7 +1213,7 @@ const uploadEncounterInBatch = async (encounter: EncounterSet, updatedPackage: a
     if (result.code === 0 && result.data?.url) {
       iconUrl = result.data.url;
     } else {
-      throw new Error(result.msg || '上传失败');
+      throw new Error(result.msg || tr('failed'));
     }
   }
 
@@ -1293,7 +1252,7 @@ const uploadSingleImage = async (imagePath: string, onlineName: string): Promise
     addLog(tMessage('contentPackage.upload.dialog.imageUploadSuccessUrl', { url: result.data.url }), 'info');
     return result.data.url;
   } else {
-    throw new Error(result.msg || '上传失败');
+    throw new Error(result.msg || tr('failed'));
   }
 };
 
@@ -1326,6 +1285,7 @@ const handleRequestTtsExport = () => {
 
 // 暴露方法给父组件
 defineExpose({
+  selectedHost,
   handleConfirm
 });
 
@@ -1384,38 +1344,6 @@ onMounted(() => {
 
 .steam-info {
   margin-top: 0.5rem;
-}
-
-.steam-guide-list {
-  margin: 0 0 1rem 1.25rem;
-  padding: 0;
-  color: var(--fg);
-  line-height: 1.7;
-}
-
-.steam-guide-images {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 1rem;
-}
-
-.steam-guide-image-card {
-  margin: 0;
-  border: 1px solid #e6ebf2;
-  border-radius: 12px;
-  overflow: hidden;
-  background: var(--bg-3);
-}
-
-.steam-guide-image-card img {
-  width: 100%;
-  display: block;
-}
-
-.steam-guide-image-card figcaption {
-  padding: 0.75rem 0.9rem;
-  font-size: 0.875rem;
-  color: var(--fg-2);
 }
 
 .quality-setting {

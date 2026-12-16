@@ -581,11 +581,11 @@ onUnmounted(() => {
 
 .pane-header {
   flex-shrink: 0;
-  min-height: 50px;
+  min-height: var(--pane-header-h);
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  padding: 0 var(--sp3) 0 22px;
+  padding: 0 var(--sp3) 0 var(--pane-gutter);
   background: var(--bg-3);
   color: var(--fg);
   border-bottom: 1px solid var(--line);
@@ -727,8 +727,19 @@ onUnmounted(() => {
 @container (max-width: 390px) {
   .face-strip img { display: none; }
 }
-.image-controls { padding: 10px; border-top: 1px solid var(--line); background: var(--bg-2); }
+.image-controls {
+  box-sizing: border-box;
+  height: var(--pane-footer-h);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-2);
+}
 .rows .image-controls {
+  height: var(--pane-header-h);
   position: absolute;
   top: 0;
   left: 50%;

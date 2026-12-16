@@ -603,7 +603,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
         name: '🧠 Willpower',
         type: 'number',
         layout: 'quarter',
-        min: 1,
+        min: 0,
         max: 19
       },
       {
@@ -612,7 +612,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
         name: '📚 Intellect',
         type: 'number',
         layout: 'quarter',
-        min: 1,
+        min: 0,
         max: 19
       },
       {
@@ -621,7 +621,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
         name: '⚔️ Combat',
         type: 'number',
         layout: 'quarter',
-        min: 1,
+        min: 0,
         max: 19
       },
       {
@@ -630,7 +630,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
         name: '⚡ Agility',
         type: 'number',
         layout: 'quarter',
-        min: 1,
+        min: 0,
         max: 19
       },
       {
