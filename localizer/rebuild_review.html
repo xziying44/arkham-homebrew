@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>简中卡面校样 · 阿卡姆</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f6;color:#122b40;font:15px/1.6 system-ui,sans-serif}
+header{background:#102a3d;color:white;padding:14px 4vw;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+main{width:min(1300px,94%);margin:18px auto}nav,.filters,.line{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button,select,input,a{font:inherit;border:1px solid #bacbd7;border-radius:7px;background:#fff;color:#144672;padding:6px 12px;max-width:100%}
+input{flex:1;min-width:140px}button,a{cursor:pointer;text-decoration:none}button:hover,a:hover{background:#e1eefb}
+header a{color:#daf0ff;background:transparent;border-color:#52728a}header a:hover{background:#23445b}
+b{font-size:19px}small{font-size:14px;color:#516d80}h1{font-size:22px;margin:0}nav{margin-left:auto}
+.line{margin:18px 0 8px}.line strong{color:#855011}figure{margin:0;text-align:center;min-width:0}
+section{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+img{display:block;max-width:100%;max-height:69vh;margin:10px auto;box-shadow:0 6px 16px #102a3d26;border-radius:9px;cursor:zoom-in}
+figcaption{color:#416182}button:disabled{opacity:.55;cursor:default}header b{margin-right:auto}
+</style>
+<header><b>阿卡姆 · 简中卡面校样</b><span id="count"></span><a href="卡面清单.csv">卡面清单</a><a href="卡库清单.csv">卡库清单</a></header>
+<main>
+<div class="filters">
+<select id="pack" aria-label="扩展包"></select><select id="group" aria-label="遭遇组"></select>
+<select id="type" aria-label="卡型"></select><select id="note" aria-label="复核备注"><option value="">全部备注</option><option>暂译</option><option>无水印</option></select>
+<input id="query" type="search" placeholder="卡号或卡名" aria-label="搜索"><button id="reset">重置</button>
+</div>
+<div class="line"><h1 id="title"></h1><a id="edit" download>下载 .card</a>
+<nav><button id="prev">← 上一面</button><span id="position"></span><button id="flip">翻面</button><button id="next">下一面 →</button></nav></div>
+<div class="line"><small id="info"></small><strong id="warning"></strong></div>
+<section id="panels"></section>
+</main>
+<script>
+const all=__FACES__;
+const $=id=>document.getElementById(id);
+const fields={pack:'packName',group:'groupName',type:'type'};
+let shown=all, index=0;
+const title=r=>r.title.replace(/<[^>]+>/g,'');
+function options(id,label,rows){
+ const menu=$(id);menu.replaceChildren(new Option(label,''));
+ for(const v of new Set(rows.map(r=>r[fields[id]])))menu.add(new Option(v==='密钥卡'?'钥匙卡':v,v))
+}
+options('pack','全部扩展包',all);options('type','全部卡型',all);
+$('count').textContent=new Set(all.map(r=>r.card)).size+' 张卡 · '+all.length+' 面';
+function show(i){
+ $('panels').replaceChildren();
+ const n=shown.length;
+ index=n?(i+n)%n:0;
+ const r=shown[index];
+ $('position').textContent=n?(index+1)+' / '+n:'0 / 0';
+ $('title').textContent=r?r.face+'  '+title(r)+' · '+(r.back?'背面':'正面'):'未找到匹配的卡面';
+ $('edit').hidden=!r;
+ $('prev').disabled=$('next').disabled=n<2;
+ $('info').textContent=r?[r.packName,r.groupName,r.type,r.reason].join('　/　'):'';
+ $('warning').textContent=r?.note||'';
+ const other=r&&all.find(o=>r.card===o.card&&r.back!==o.back);
+ $('flip').disabled=!other;
+ $('flip').onclick=()=>{if(!shown.includes(other)){reset();}show(shown.indexOf(other))};
+ if(!r)return;
+ location.hash=r.face;
+ $('edit').href='workspace/'+r.cardPath;
+ for(const [label,path] of [['简中卡面',r.render],['独立插画',r.art]]){
+  if(!path)continue;
+  const figure=document.createElement('figure'),caption=document.createElement('figcaption'),img=new Image();
+  caption.textContent=label+' · 点击查看原尺寸';
+  img.src='workspace/'+path;img.alt=title(r)+label;
+  img.onclick=()=>window.open(img.src,'_blank','noopener');
+  figure.append(caption,img);$('panels').append(figure)
+ }
+}
+function filter(){
+ const q=$('query').value.trim().toLowerCase();
+ shown=all.filter(r=>Object.entries(fields).every(([id,key])=>!$(id).value||$(id).value===r[key])&&r.note.includes($('note').value)&&(r.card+' '+r.face+' '+title(r)).toLowerCase().includes(q));
+ show(0)
+}
+function groups(){options('group','全部遭遇组',all.filter(r=>!$('pack').value||r.packName===$('pack').value))}
+function reset(){for(const id of ['pack','group','type','query','note'])$(id).value='';groups();filter()}
+$('pack').oninput=()=>{groups();filter()};
+for(const id of ['group','type','note','query'])$(id).oninput=filter;
+$('prev').onclick=()=>show(index-1);$('next').onclick=()=>show(index+1);$('reset').onclick=reset;
+document.onkeydown=e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowRight')show(index+1);if(e.key==='ArrowLeft')show(index-1)};
+groups();show(Math.max(0,all.findIndex(r=>r.face===location.hash.slice(1))));
+</script>
+</html>

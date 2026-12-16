@@ -57,6 +57,10 @@ class ConfigDirectoryManager:
 
     def _get_user_data_dir(self) -> str:
         """获取用户数据目录的基础路径"""
+        # 容器化/自定义部署：允许通过环境变量指定可写的配置与日志目录
+        env_dir = os.environ.get('ARKHAM_CONFIG_DIR')
+        if env_dir:
+            return os.path.abspath(os.path.expanduser(env_dir))
         if self._is_frozen:
             # 打包应用
             if self._system == 'Darwin':  # macOS
@@ -95,42 +99,36 @@ class ConfigDirectoryManager:
         return os.path.join(self.get_global_config_dir(), 'language_config.json')
 
     def get_tts_save_directory(self) -> Optional[str]:
-        """获取TTS保存目录，不存在则创建"""
-        try:
-            if self._system != 'Windows':
-                return None
-
-            # 获取我的文档路径
-            user_home = os.path.expanduser("~")
-            documents_path = os.path.join(user_home, "Documents")
-
-            # 如果Documents目录不存在，尝试中文版本
-            if not os.path.exists(documents_path):
-                documents_path = os.path.join(user_home, "文档")
-
-            if not os.path.exists(documents_path):
-                print("无法找到我的文档目录")
-                return None
-
-            # 构建完整路径
-            tts_path = os.path.join(
-                documents_path,
-                "My Games",
-                "Tabletop Simulator",
-                "Saves",
-                "Saved Objects",
-                "阿卡姆姬制作"
-            )
-
-            # 创建目录
-            if self._ensure_directory_exists(tts_path):
-                return tts_path
-            else:
-                return None
-
-        except Exception as e:
-            print(f"获取TTS保存目录失败: {e}")
-            return None
+        """Resolve Saved Objects once for deck and package exports."""
+        override = os.environ.get("ARKHAM_TTS_SAVED_OBJECTS", "").strip()
+        home = os.path.expanduser("~")
+        if override:
+            roots = [os.path.abspath(os.path.expanduser(override))]
+        elif self._system == "Windows":
+            docs = []
+            try:
+                import winreg
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                    r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as key:
+                    docs.append(os.path.expandvars(winreg.QueryValueEx(key, "Personal")[0]))
+            except (ImportError, OSError):
+                pass
+            docs.extend(os.path.join(home, name) for name in ("Documents", "文档"))
+            roots = [os.path.join(d, "My Games", "Tabletop Simulator", "Saves", "Saved Objects")
+                     for d in docs if os.path.isdir(d)]
+            roots.sort(key=lambda path: not os.path.isdir(path))
+        else:
+            locations = [os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")]
+            if self._system == "Darwin":
+                locations.insert(0, os.path.join(home, "Library"))
+                locations.insert(0, os.path.join(home, "Library", "Application Support"))
+            roots = [os.path.join(d, "Tabletop Simulator", "Saves", "Saved Objects") for d in locations]
+            roots = [path for path in roots if os.path.isdir(path)]
+        for root in roots:
+            folder = os.path.join(root, "阿卡姆姬制作")
+            if self._ensure_directory_exists(folder):
+                return folder
+        return None
 
     def get_system_info(self) -> dict:
         """获取系统信息"""

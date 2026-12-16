@@ -1,77 +1,79 @@
 export default {
+  expand: 'Expand',
+  collapse: 'Collapse',
   // Card Title
-  title: '📢 TTS Script',
+  title: 'TTS Options',
 
   // Script ID Section
   scriptId: {
-    label: '🔖 Script ID',
+    label: 'Script ID',
     placeholder: 'Enter custom ID or use random',
-    button: '🎲 Random',
+    button: 'Random',
   },
 
   // Entry Token Config - Universal for all card types
   entryTokens: {
-    label: '🎯 Entry Token Config',
+    label: 'Entry Token Config',
     count: 'Count',
     token: 'Token',
     tokenPlaceholder: 'Select token type',
     type: 'Type',
     typePlaceholder: 'Select marker type',
-    addBtn: '➕ Add Token Config',
+    addBtn: 'Add Token Config',
   },
 
   // Game Start Position Config
   gameStart: {
-    label: '🎮 Game Start Position',
+    label: 'Game Start Position',
     startsInPlay: 'Starts in Play',
     startsInHand: 'Starts in Hand',
   },
 
   // Basic Config Section
   basicConfig: {
-    title: 'ℹ️ Basic Configuration',
+    title: 'Basic Configuration',
     description: 'This card type only supports basic TTS script configuration. The script ID is used to uniquely identify this card in Tabletop Simulator.',
   },
 
   // Investigator Specific Config
   investigator: {
-    extraTokenLabel: '🏷️ Extra Token (Once per round)',
+    extraTokenLabel: 'Extra Token (Once per round)',
     extraTokenPlaceholder: 'Select extra token type',
-    attributesLabel: '🎯 Attributes',
-    willpower: '🧠 Willpower',
-    intellect: '📚 Intellect',
-    combat: '⚔️ Combat',
-    agility: '⚡ Agility',
+    attributesLabel: 'Attributes',
+    willpower: 'Willpower',
+    intellect: 'Intellect',
+    combat: 'Combat',
+    agility: 'Agility',
     phaseButtons: {
-      label: '🎮 Phase Button Config',
+      label: 'Phase Button Config',
       enable: 'Enable',
       disable: 'Disable',
       idPlaceholder: 'Button ID',
       labelPlaceholder: 'Select Label',
       colorPlaceholder: 'Select Color',
-      addBtn: '➕ Add Button',
+      addBtn: 'Add Button',
     },
-    signatureCardsLabel: '🃏 Signature Cards',
-    addSignatureCard: '➕ Add Signature Card',
+    signatureCardsLabel: 'Signature Cards',
+    addSignatureCard: 'Add Signature Card',
     selectSignatureCards: 'Select Signature Cards',
   },
 
   // Asset/Event Specific Config
   asset: {
-    usesLabel: '🎯 On-Play Token Config',
+    usesLabel: 'On-Play Token Config',
     count: 'Count',
     token: 'Token',
     tokenPlaceholder: 'Select token type',
     type: 'Type',
     typePlaceholder: 'Select marker type',
-    addBtn: '➕ Add Token Config',
+    addBtn: 'Add Token Config',
   },
 
   // Location Specific Config
   location: {
-    locationIconLabel: '📍 Location Icon',
-    connectionIconLabel: '🔗 Connection Icons',
-    modeLabel: '🎛️ Icon Mode',
+    locationIconLabel: 'Location Icon',
+    connectionIconLabel: 'Connection Icons',
+    modeLabel: 'Icon Mode',
     mode: {
       default: 'Default',
       advanced: 'Advanced',
@@ -79,7 +81,7 @@ export default {
     modeHelp: 'Default mode uses the icon(s) from the card face automatically. Advanced mode allows customization and one-time sync from card face.',
     addPlaceholder: 'Enter or choose an icon, e.g. arkham_world',
     syncFromCardOnce: 'Sync from Card Once',
-    clueValueLabel: '🔍 Clue Value',
+    clueValueLabel: 'Clue Value',
     originalValueLabel: 'Original Value:',
     countLabel: 'Count',
     typeLabel: 'Type',
@@ -97,16 +99,16 @@ export default {
 
   // GMNotes Preview Section
   preview: {
-    label: '📋 GMNotes Preview',
-    copyBtn: '📋 Copy',
-    refreshBtn: '🔄 Refresh',
+    label: 'GMNotes Preview',
+    copyBtn: 'Copy',
+    refreshBtn: 'Refresh',
     applyToOtherSide: 'Apply to Other Side',
   },
 
   // Custom card binding
   custom: {
     bind: {
-      label: '🔗 Bind Card',
+      label: 'Bind Card',
       choose: 'Choose',
       clear: 'Clear',
       noneSelected: 'None',
@@ -118,7 +120,7 @@ export default {
   // Investigator mini binding
   mini: {
     bind: {
-      label: '🔗 Bind Investigator Card',
+      label: 'Bind Investigator Card',
       choose: 'Choose',
       clear: 'Clear',
       noneSelected: 'None',
@@ -129,13 +131,13 @@ export default {
 
   // Common Buttons
   common: {
-    deleteBtn: '🗑️ Delete',
+    deleteBtn: 'Delete',
     cancel: 'Cancel',
   },
 
   // Seal Script
   seal: {
-    label: '🔒 Seal Script',
+    label: 'Seal Script',
     enable: 'Enable Seal Script',
     tokens: 'Allowed Chaos Tokens',
     tokensPlaceholder: 'Select tokens to allow',

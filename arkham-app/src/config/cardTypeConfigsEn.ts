@@ -1,6 +1,9 @@
+import { encounterMiniFields } from './encounterMini';
+import { addSignatureFields } from './signatureFields';
+
 export interface FieldOption {
   label: string;
-  value: string | number | null;
+  value: string | number | boolean | null;
 }
 
 export interface ShowCondition {
@@ -13,7 +16,7 @@ export interface ShowCondition {
 export interface FormField {
   key: string;
   name: string;
-  type: 'text' | 'textarea' | 'number' | 'select' | 'multi-select' | 'string-array' | 'image' | 'encounter-group-select' | 'class-selector' | 'slot-selector' | 'stat-badge' | 'cost-coin' | 'level-ring'; // Add new type
+  type: 'text' | 'textarea' | 'body-editor' | 'number' | 'select' | 'multi-select' | 'string-array' | 'image' | 'encounter-group-select' | 'class-selector' | 'slot-selector' | 'stat-badge' | 'cost-coin' | 'level-ring' | 'card-select' // Add new type
   layout?: 'full' | 'half' | 'third' | 'quarter';
   min?: number;
   max?: number;
@@ -25,14 +28,14 @@ export interface FormField {
   maxSize?: number;
   defaultValue?: any;
   helpText?: string;
-  statType?: 'health' | 'horror'; // For stat-badge type
+  statType?: 'health' | 'horror' | 'clue' | 'doom';
 }
 
 export interface CardTypeConfig {
   fields: FormField[];
   field_type_en?: string; // English display name
   field_type_display?: string; // Display name with emoji
-  card_category?: 'player' | 'encounter'; // Card category
+  card_category?: 'player' | 'encounter' | 'custom'; // Card category
 }
 
 // Help text
@@ -127,6 +130,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     card_category: 'player',
     fields: [
       {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
+      {
         key: 'name',
         name: '📝 Card Name',
         type: 'text',
@@ -190,7 +200,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
       },
       {
         key: 'slots',
-        name: '🎒 Slot',
+        name: '🎒 First Slot',
         type: 'slot-selector',
         layout: 'half'
       },
@@ -265,11 +275,23 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
       ...externalImageFields
     ]
   },
+  '遭遇小卡': {
+    field_type_en: 'Encounter Mini', field_type_display: 'Encounter Mini',
+    card_category: 'encounter',
+    fields: encounterMiniFields(true)
+  },
   '调查员小卡': {
     field_type_en: 'Investigator Mini',
     field_type_display: '🧩 Investigator Mini',
     card_category: 'player',
     fields: [
+      {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
       {
         key: 'is_back',
         name: '📃 Front/Back',
@@ -327,6 +349,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     field_type_display: '⚡ Event Card',
     card_category: 'player',
     fields: [
+      {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
       {
         key: 'name',
         name: '📝 Card Name',
@@ -430,6 +459,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     card_category: 'player',
     fields: [
       {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
+      {
         key: 'name',
         name: '📝 Card Name',
         type: 'text',
@@ -525,10 +561,17 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     card_category: 'player',
     fields: [
       {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
+      {
         key: 'subtype',
         name: '⚙️ Subtype',
         type: 'select',
-        layout: 'full',
+        layout: 'half',
         defaultValue: '默认',
         options: [
           { label: '📛 Default', value: '默认' },
@@ -560,7 +603,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
         name: '🧠 Willpower',
         type: 'number',
         layout: 'quarter',
-        min: 1,
+        min: 0,
         max: 19
       },
       {
@@ -569,7 +612,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
         name: '📚 Intellect',
         type: 'number',
         layout: 'quarter',
-        min: 1,
+        min: 0,
         max: 19
       },
       {
@@ -578,7 +621,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
         name: '⚔️ Combat',
         type: 'number',
         layout: 'quarter',
-        min: 1,
+        min: 0,
         max: 19
       },
       {
@@ -587,7 +630,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
         name: '⚡ Agility',
         type: 'number',
         layout: 'quarter',
-        min: 1,
+        min: 0,
         max: 19
       },
       {
@@ -609,6 +652,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
         name: '🏷️ Traits',
         type: 'string-array',
         layout: 'full'
+      },
+      {
+        key: 'duplicate_of',
+        name: '♻️ Duplicate Of',
+        type: 'card-select',
+        layout: 'full',
+        helpText: 'For reprints/revised versions: pick the original card.'
       },
       {
         key: 'body',
@@ -639,10 +689,17 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     card_category: 'player',
     fields: [
       {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
+      {
         key: 'subtype',
         name: '⚙️ Subtype',
         type: 'select',
-        layout: 'full',
+        layout: 'half',
         defaultValue: '默认',
         options: [
           { label: '📛 Default', value: '默认' },
@@ -669,6 +726,22 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
         layout: 'full'
       },
       {
+        key: 'card_limit.default',
+        name: '📚 Copy limit (non-myriad)',
+        type: 'number',
+        layout: 'quarter',
+        min: 1,
+        max: 9
+      },
+      {
+        key: 'card_limit.myriad',
+        name: '📚 Copy limit (myriad)',
+        type: 'number',
+        layout: 'quarter',
+        min: 1,
+        max: 9
+      },
+      {
         key: 'card_back.size',
         name: '🔢 Deck Size',
         type: 'number',
@@ -679,25 +752,25 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
       {
         key: 'card_back.option',
         name: '🎯 Deck Building Options',
-        type: 'textarea',
+        type: 'body-editor',
         layout: 'full'
       },
       {
         key: 'card_back.requirement',
         name: '📋 Deck Building Requirements',
-        type: 'textarea',
+        type: 'body-editor',
         layout: 'full'
       },
       {
         key: 'card_back.other',
         name: '⚙️ Other Requirements',
-        type: 'textarea',
+        type: 'body-editor',
         layout: 'full'
       },
       {
         key: 'card_back.story',
         name: '📖 Story Text',
-        type: 'textarea',
+        type: 'body-editor',
         layout: 'full'
       },
       {
@@ -716,6 +789,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     card_category: 'player',
     fields: [
       {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
+      {
         key: 'name',
         name: '📝 Card Name',
         type: 'text',
@@ -732,11 +812,49 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
       ...externalImageFields
     ]
   },
+  '密钥卡': {
+    field_type_en: 'Key Card',
+    field_type_display: 'Key Card',
+    card_category: 'encounter',
+    fields: [
+      { key: 'build_code', name: 'Build Code', type: 'text', layout: 'half' },
+      { key: 'name', name: 'Card Name', type: 'text', layout: 'half', helpText: nameTip },
+      { key: 'subtitle', name: 'Subtitle', type: 'text', layout: 'half' },
+      { key: 'traits', name: 'Traits', type: 'string-array', layout: 'full' },
+      { key: 'body', name: 'Card Text', type: 'body-editor', layout: 'full', helpText: bodyTip },
+      { key: 'flavor', name: 'Flavor Text', type: 'textarea', layout: 'full' },
+      { key: 'encounter_group', name: 'Encounter Set', type: 'encounter-group-select', layout: 'full' },
+      {
+        key: 'share_front_picture',
+        showCondition: { field: 'is_back', value: true },
+        name: 'Use Front Illustration and Layout',
+        type: 'select',
+        layout: 'half',
+        options: [{ label: 'Shared', value: 1 }, { label: 'Independent', value: 0 }]
+      },
+      {
+        key: 'picture_base64',
+        showCondition: { field: 'share_front_picture', value: 1, operator: 'not-equals' },
+        name: 'Illustration',
+        type: 'image',
+        layout: 'full',
+        maxSize: 50 * 1024 * 1024
+      },
+      ...externalImageFields
+    ]
+  },
   '故事卡': {
     field_type_en: 'Story Card',
     field_type_display: '📖 Story Card',
     card_category: 'encounter',
     fields: [
+      {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
       {
         key: 'name',
         name: '📝 Card Name',
@@ -778,6 +896,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     field_type_display: '🎭 Treachery Card',
     card_category: 'encounter',
     fields: [
+      {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
       {
         key: 'name',
         name: '📝 Card Name',
@@ -864,6 +989,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     field_type_display: '👹 Enemy Card',
     card_category: 'encounter',
     fields: [
+      {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
       {
         key: 'name',
         name: '📝 Card Name',
@@ -997,6 +1129,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     field_type_display: '📍 Location Card',
     card_category: 'encounter',
     fields: [
+      {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
       {
         key: 'name',
         name: '📝 Card Name',
@@ -1134,6 +1273,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     card_category: 'encounter',
     fields: [
       {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
+      {
         key: 'name',
         name: '📝 Card Name',
         type: 'text',
@@ -1165,6 +1311,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
           value: false
         },
         name: '💥 Doom Threshold',
+        statType: 'doom',
         type: 'text',
         layout: 'half',
         helpText: compoundNumbersTip
@@ -1229,6 +1376,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     card_category: 'encounter',
     fields: [
       {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
+      {
         key: 'name',
         name: '📝 Card Name',
         type: 'text',
@@ -1238,6 +1392,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
       {
         key: 'threshold',
         name: '💥 Doom Threshold',
+        statType: 'doom',
         type: 'text',
         layout: 'full'
       },
@@ -1270,6 +1425,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     card_category: 'encounter',
     fields: [
       {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
+      {
         key: 'name',
         name: '📝 Card Name',
         type: 'text',
@@ -1301,6 +1463,7 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
           value: false
         },
         name: '🎯 Clue Threshold',
+        statType: 'clue',
         type: 'text',
         layout: 'half',
         helpText: compoundNumbersTip
@@ -1365,6 +1528,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     card_category: 'encounter',
     fields: [
       {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
+      {
         key: 'name',
         name: '📝 Card Name',
         type: 'text',
@@ -1405,6 +1575,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     field_type_display: '📋 Scenario Reference Card',
     card_category: 'encounter',
     fields: [
+      {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
       {
         key: 'name',
         name: '📝 Card Name',
@@ -1547,6 +1724,13 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     card_category: 'encounter',
     fields: [
       {
+        key: 'build_code',
+        name: '🔑 Build Code',
+        type: 'text',
+        layout: 'half',
+        helpText: 'Card code for arkham.build/ArkhamHorror (:slug:NNN), auto-generated on export, editable'
+      },
+      {
         key: 'name',
         name: '📝 Title',
         type: 'text',
@@ -1570,6 +1754,8 @@ export const cardTypeConfigs: Record<string, CardTypeConfig> = {
     ]
   },
 };
+
+addSignatureFields(cardTypeConfigs, 'en');
 
 // Unofficial template mappings
 const unofficialTemplates: Record<string, { source: string; displayName: string; englishName: string }> = {
@@ -1657,46 +1843,4 @@ export const cardTypeOptions = [
   { label: cardBackConfigs['敌库卡背'].field_type_display, value: '敌库卡背' },
 ];
 
-// Get default back type configuration for card types
-export const getDefaultBackType = (frontType: string): { type: string; is_back?: boolean } | null => {
-  const playerCardTypes = ['支援卡', '事件卡', '技能卡'];
-  const encounterCardTypes = ['故事卡', '诡计卡', '敌人卡'];
-
-  if (playerCardTypes.includes(frontType)) {
-    return { type: '玩家卡背' };
-  }
-
-  if (encounterCardTypes.includes(frontType)) {
-    return { type: '遭遇卡背' };
-  }
-
-  if (frontType === '定制卡') {
-    return { type: '定制卡背' };
-  }
-
-  if (frontType === '调查员') {
-    return { type: '调查员背面' };
-  }
-
-  if (frontType === '调查员小卡') {
-    return { type: '调查员小卡', is_back: true };
-  }
-
-  if (frontType === '地点卡') {
-    return { type: '地点卡', location_type: '未揭示' };
-  }
-
-  if (frontType === '密谋卡') {
-    return { type: '密谋卡', is_back: true };
-  }
-
-  if (frontType === '场景卡') {
-    return { type: '场景卡', is_back: true };
-  }
-
-  if (frontType === '冒险参考卡') {
-    return { type: '冒险参考卡' };
-  }
-
-  return null;
-};
+export { getDefaultBackType } from './cardTypeConfigs';

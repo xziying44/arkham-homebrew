@@ -1,23 +1,21 @@
 <template>
-  <div class="file-tree-pane" :style="{ width: width + 'px' }">
-    <div class="pane-header">
-      <n-space align="center" justify="space-between">
+  <div class="file-tree-pane" :style="{ width: typeof width === 'number' ? width + 'px' : width }">
+    <div class="pane-header" @contextmenu="fileTreeData[0] && handleRightClick($event, fileTreeData[0])">
+      <n-space align="center" justify="space-between" style="width: 100%">
         <n-space align="center" size="small">
-          <n-button size="tiny" quaternary @click="$emit('go-back')" class="header-button">
-            <n-icon :component="ArrowBackOutline" />
-          </n-button>
-          <span class="pane-title">{{ $t('workspaceMain.fileTree.title') }}</span>
+          <!-- 返回按钮已上移到全局顶栏，这里只留标题 -->
+          <span class="pane-title" :title="String(fileTreeData[0]?.path || '')">{{ $t('workspaceMain.fileTree.title') }}</span>
         </n-space>
         <n-space align="center" size="small">
-          <n-button size="tiny" @click="refreshFileTree" class="header-button">
+          <n-button :title="$t('workspaceMain.fileTree.actions.refresh')" size="tiny" @click="refreshFileTree" class="header-button">
             <n-icon :component="RefreshOutline" />
           </n-button>
-          <n-dropdown :options="createOptions" @select="handleCreateSelect">
-            <n-button size="tiny" class="header-button">
+          <n-dropdown trigger="click" :options="rootMenuOptions" @select="handleRootSelect">
+            <n-button :title="$t('workspaceMain.fileTree.actions.create')" size="tiny" class="header-button">
               <n-icon :component="AddOutline" />
             </n-button>
           </n-dropdown>
-          <n-button size="tiny" @click="$emit('toggle')" class="header-button">
+          <n-button :title="$t('workspaceMain.fileTree.actions.close')" size="tiny" @click="$emit('toggle')" class="header-button">
             <n-icon :component="Close" />
           </n-button>
         </n-space>
@@ -26,9 +24,13 @@
 
     <div class="file-tree-content">
       <div class="file-tree-toolbar">
-        <n-space align="center" justify="space-between">
+        <n-input v-model:value="fileQuery" clearable size="small" class="file-search"
+          :placeholder="$t('workspaceMain.editor.search')" :input-props="{ 'aria-label': $t('workspaceMain.editor.search') }"
+          @keydown.esc.stop="fileQuery = ''" @keydown.enter.stop.prevent="openFirstResult">
+          <template #prefix><n-icon :component="SearchOutline" /></template>
+        </n-input>
+        <n-space align="center" justify="space-between" :size="4" class="tree-filters">
           <n-space align="center" size="small">
-            <span class="toolbar-title">⭐</span>
             <n-checkbox size="small" v-model:checked="showOnlyBookmarks" :disabled="!hasBookmarkedCards">
               {{ $t('workspaceMain.fileTree.bookmarks.onlyLabel') }}
             </n-checkbox>
@@ -60,17 +62,17 @@
         <VirtualFileTree
           v-if="displayedTreeData && displayedTreeData.length > 0"
           :data="displayedTreeData"
-          :expanded-keys="expandedKeys"
+          :expanded-keys="filterActive ? searchExpanded : expandedKeys"
           :selected-keys="selectedKeys"
           :render-label="renderTreeLabel"
           :render-prefix="renderTreePrefix"
           :node-height="32"
           @update:selected-keys="handleFileSelect"
-          @update:expanded-keys="handleExpandedKeysChange"
+          @update:expanded-keys="updateExpansion"
           @contextmenu="(option, e) => handleRightClick(e, option)"
           @dragstart="(option, e) => handleTreeNodeDragStart(e, option)"
         />
-        <n-empty v-else :description="$t('workspaceMain.fileTree.emptyText')" />
+        <n-empty v-else-if="!loading" :description="$t(filterActive ? 'workspaceMain.editor.noResults' : 'workspaceMain.fileTree.emptyText')" />
       </n-spin>
     </div>
 
@@ -122,26 +124,34 @@
       </n-card>
     </n-modal>
 
-    <!-- 新建卡牌对话框 -->
-    <n-modal v-model:show="showCreateCardDialog">
-      <n-card style="width: 90vw; max-width: 400px" :title="$t('workspaceMain.fileTree.createCard.title')" :bordered="false" size="huge"
-        role="dialog" aria-modal="true">
-        <n-form ref="createCardFormRef" :model="createCardForm" :rules="createCardRules">
-          <n-form-item path="name" :label="$t('workspaceMain.fileTree.createCard.label')">
-            <n-input v-model:value="createCardForm.name"
-              :placeholder="$t('workspaceMain.fileTree.createCard.placeholder')" @keydown.enter="handleCreateCard"
-              clearable />
-          </n-form-item>
-        </n-form>
-        <template #footer>
-          <n-space justify="end">
-            <n-button @click="showCreateCardDialog = false">{{ $t('workspaceMain.fileTree.createCard.cancel')
-            }}</n-button>
-            <n-button type="primary" @click="handleCreateCard" :loading="creating">{{
-              $t('workspaceMain.fileTree.createCard.confirm') }}</n-button>
-          </n-space>
-        </template>
-      </n-card>
+    <!-- 与右键菜单共用同一个目标目录 -->
+    <n-modal v-model:show="showCreateCardDialog" preset="card" style="width: min(440px, 94vw)"
+      :title="$t('workspaceMain.fileTree.createCard.title')" :closable="!creating" :mask-closable="!creating">
+      <n-form ref="createCardFormRef" :model="createCardForm" :rules="createCardRules" @submit.prevent="handleCreateCard">
+        <n-form-item path="name" :label="$t('workspaceMain.fileTree.createCard.label')">
+          <n-input v-model:value="createCardForm.name" :disabled="creating"
+            :placeholder="$t('workspaceMain.fileTree.createCard.placeholder')" clearable>
+            <template #suffix v-if="!createCardForm.name.endsWith('.card')">.card</template>
+          </n-input>
+        </n-form-item>
+        <n-button attr-type="submit" type="primary" block :loading="creating">
+          {{ $t('workspaceMain.fileTree.createCard.confirm') }}
+        </n-button>
+      </n-form>
+      <div class="creation-alternatives">
+        <small>{{ $t('workspaceMain.fileTree.createCard.other') }}</small>
+        <n-button block secondary :disabled="creating" @click="otherCreation('template')">
+          <template #icon><n-icon :component="GridOutline" /></template>
+          {{ $t('workspaceMain.fileTree.template.entry') }}
+        </n-button>
+        <n-button block secondary :disabled="creating" @click="otherCreation('import')">
+          <template #icon><n-icon :component="ImageOutline" /></template>
+          {{ $t('workspaceMain.fileTree.createCard.importImage') }}
+        </n-button>
+        <n-button text :disabled="creating" @click="otherCreation('blankTemplate')">
+          {{ $t('workspaceMain.fileTree.template.blank') }}
+        </n-button>
+      </div>
     </n-modal>
 
     <!-- 重命名对话框 -->
@@ -189,7 +199,7 @@
           </n-alert>
           <n-space vertical size="small">
             <p><strong>{{ deleteConfirmText }}</strong></p>
-            <p style="color: #666; font-size: 12px;">
+            <p style="color: var(--fg-3); font-size: 12px;">
               {{ $t('workspaceMain.fileTree.delete.pathLabel') }} {{ contextMenuTarget?.path }}
             </p>
           </n-space>
@@ -262,8 +272,10 @@
             <n-text depth="3">{{ $t('workspaceMain.fileTree.quickExport.activeThreads') }}: {{ activeThreads }}</n-text>
           </n-space>
 
+          <WatermarkControl v-if="!batchExporting && !batchExportCompleted" v-model="batchMark"
+            @ready="batchMarkReady = $event" />
           <n-progress v-if="batchExporting" type="line" :percentage="batchExportProgress" :show-indicator="true"
-            status="active" :stroke-width="8" :color="'#667eea'" />
+            status="active" :stroke-width="8" :color="'var(--blue)'" />
 
           <div class="batch-export-status">
             <n-text v-if="batchExporting" style="font-weight: 600;">
@@ -315,7 +327,7 @@
               {{ $t('workspaceMain.fileTree.quickExport.stop') }}
             </n-button>
             <n-button v-if="!batchExporting && !batchExportCompleted" type="primary" @click="startBatchExport"
-              :disabled="batchExportCards.length === 0">
+              :disabled="batchExportCards.length === 0 || !batchMarkReady">
               {{ $t('workspaceMain.fileTree.quickExport.start') }}
             </n-button>
             <n-button v-if="batchExportCompleted" type="primary" @click="closeBatchExportDialog">
@@ -603,21 +615,14 @@
       </n-card>
     </n-modal>
 
-    <!-- 2.0 模板库 -->
-    <TemplateGallery
-      v-model:show="showTemplateGallery"
-      :creating="creatingTemplate"
-      @create="handleTemplateCreate"
-    />
-
   </div>
 </template>
 
 <script setup lang="ts">
+import WatermarkControl from './WatermarkControl.vue';
+import type { WatermarkOptions } from '@/api/types';
 import { ref, h, onMounted, computed, nextTick, onUnmounted, watch, markRaw } from 'vue';
 import VirtualFileTree from './VirtualFileTree.vue';
-import TemplateGallery from './TemplateGallery.vue';
-import { cardTemplates } from '@/config/cardTemplates';
 import { NIcon, useMessage, NText, NTag } from 'naive-ui';
 import { useI18n } from 'vue-i18n';
 import type { TreeOption, FormInst, FormRules } from 'naive-ui';
@@ -643,7 +648,9 @@ import {
   TrashOutline,
   WarningOutline,
   SkullOutline,
-  SyncOutline,
+  PersonOutline, FlashOutline, CubeOutline, LocateOutline, BookOutline,
+  LocationOutline, MoonOutline, FilmOutline, ColorPaletteOutline,
+  SearchOutline, SyncOutline,
   CheckmarkOutline
 } from '@vicons/ionicons5';
 
@@ -652,7 +659,7 @@ import { WorkspaceService, ApiError, CardService, TtsExportService, ArkhamDBServ
 import type { CardData, ExportCardParams, ArkhamDBContentPack, FileNodeData } from '@/api/types';
 
 interface Props {
-  width: number;
+  width: number | string;
   selectedFile?: TreeOption | null;
   unsavedFilePaths?: string[]; // 新增：未保存文件路径列表
 }
@@ -662,6 +669,8 @@ const props = defineProps<Props>();
 const emit = defineEmits<{
   'toggle': [];
   'go-back': [];
+  'open-templates': [parent?: string, blankName?: string];
+  'import-card': [parent?: string, filename?: string];
   'file-select': [keys: Array<string | number>, option?: TreeOption];
   'refresh-file-tree': [];
 }>();
@@ -672,37 +681,22 @@ const message = useMessage();
 // ---------- 渲染常量：图标映射与样式（外提 + markRaw，避免重复分配） ----------
 const ICON_STYLE = markRaw({ marginRight: '6px' });
 const BASE_ICON_MAP = markRaw({
-  'workspace': { component: LayersOutline, color: '#667eea' },
-  'directory': { component: FolderOpenOutline, color: '#ffa726' },
-  'image': { component: ImageOutline, color: '#66bb6a' },
-  'config': { component: GridOutline, color: '#ff7043' },
-  'data': { component: GridOutline, color: '#ff7043' },
-  'style': { component: SettingsOutline, color: '#ec407a' },
-  'text': { component: DocumentOutline, color: '#8d6e63' },
-  'file': { component: DocumentOutline, color: '#90a4ae' },
-  'default': { component: DocumentOutline, color: '#90a4ae' }
+  'workspace': { component: LayersOutline, color: 'var(--blue)' },
+  'directory': { component: FolderOpenOutline, color: 'var(--fg-2)' },
+  'image': { component: ImageOutline, color: 'var(--fg-2)' },
+  'config': { component: GridOutline, color: 'var(--fg-2)' },
+  'data': { component: GridOutline, color: 'var(--fg-2)' },
+  'style': { component: SettingsOutline, color: 'var(--fg-2)' },
+  'text': { component: DocumentOutline, color: 'var(--fg-2)' },
+  'file': { component: DocumentOutline, color: 'var(--fg-2)' },
+  'default': { component: DocumentOutline, color: 'var(--fg-2)' }
 } as const);
 const CARD_TYPE_ICON_MAP = markRaw({
-  '支援卡': { component: DocumentOutline, emoji: '📦' },
-  '大画-支援卡': { component: DocumentOutline, emoji: '📦' },
-  '事件卡': { component: DocumentOutline, emoji: '⚡' },
-  '大画-事件卡': { component: DocumentOutline, emoji: '⚡' },
-  '技能卡': { component: DocumentOutline, emoji: '🎯' },
-  '大画-技能卡': { component: DocumentOutline, emoji: '🎯' },
-  '调查员': { component: DocumentOutline, emoji: '👤' },
-  '调查员背面': { component: DocumentOutline, emoji: '🔄' },
-  '调查员小卡': { component: DocumentOutline, emoji: '🧩' },
-  '定制卡': { component: DocumentOutline, emoji: '🎨' },
-  '故事卡': { component: DocumentOutline, emoji: '📖' },
-  '诡计卡': { component: DocumentOutline, emoji: '🎭' },
-  '敌人卡': { component: DocumentOutline, emoji: '👹' },
-  '地点卡': { component: DocumentOutline, emoji: '📍' },
-  '密谋卡': { component: DocumentOutline, emoji: '🌙' },
-  '密谋卡-大画': { component: DocumentOutline, emoji: '🌕' },
-  '场景卡': { component: DocumentOutline, emoji: '🎬' },
-  '场景卡-大画': { component: DocumentOutline, emoji: '🎞️' },
-  '冒险参考卡': { component: DocumentOutline, emoji: '📋' },
-  '规则小卡': { component: DocumentOutline, emoji: '📘' }
+  '支援卡': CubeOutline, '事件卡': FlashOutline, '技能卡': LocateOutline,
+  '调查员': PersonOutline, '调查员背面': SyncOutline, '调查员小卡': PersonOutline,
+  '定制卡': ColorPaletteOutline, '故事卡': BookOutline, '诡计卡': WarningOutline,
+  '敌人卡': SkullOutline, '地点卡': LocationOutline, '密谋卡': MoonOutline,
+  '场景卡': FilmOutline, '冒险参考卡': BookOutline, '规则小卡': BookOutline, '遭遇小卡': BookOutline
 } as const);
 
 // 获取CPU核心数
@@ -721,6 +715,8 @@ const copiedFile = ref<{ path: string; name: string; content: string } | null>(n
 // 批量导出相关状态（快速导出）
 const showBatchExportDialog = ref(false);
 const batchExporting = ref(false);
+const batchMark = ref<WatermarkOptions | undefined>({kind:'ffg',opacity:28});
+const batchMarkReady = ref(false);
 const batchExportCompleted = ref(false);
 const batchExportTarget = ref<TreeOption | null>(null);
 const batchExportCards = ref<string[]>([]);
@@ -939,8 +935,6 @@ const contextMenuTarget = ref<TreeOption | null>(null);
 // 对话框状态
 const showCreateFolderDialog = ref(false);
 const showCreateCardDialog = ref(false);
-const showTemplateGallery = ref(false);
-const creatingTemplate = ref(false);
 const showRenameDialog = ref(false);
 const showDeleteDialog = ref(false);
 const showArkhamDBImportDialog = ref(false);
@@ -1050,38 +1044,22 @@ const deleteConfirmText = computed(() => {
   return `${prefix} ${name}`;
 });
 
-// 创建选项
-const createOptions = computed(() => [
-  {
-    label: t('workspaceMain.fileTree.contextMenu.newFolder'),
-    key: 'folder',
-    icon: () => h(NIcon, { component: FolderOutline })
-  },
-  {
-    label: t('workspaceMain.fileTree.contextMenu.newCard'),
-    key: 'card',
-    icon: () => h(NIcon, { component: DocumentOutline })
-  },
-  {
-    label: t('workspaceMain.fileTree.template.entry'),
-    key: 'template',
-    icon: () => h(NIcon, { component: GridOutline })
-  }
-]);
+// Keep the workspace as an operation target without rendering an extra tree level.
+const rootMenuOptions = computed(() => menuForNode(fileTreeData.value[0]));
+const contextMenuOptions = computed(() => menuForNode(contextMenuTarget.value));
 
-// 右键菜单选项
-const contextMenuOptions = computed(() => {
-  if (!contextMenuTarget.value) return [];
+function menuForNode(target?: TreeOption | null) {
+  if (!target) return [];
 
-  const isWorkspace = contextMenuTarget.value.type === 'workspace';
-  const isDirectory = contextMenuTarget.value.type === 'directory';
-  const isCard = contextMenuTarget.value.type === 'card';
+  const isWorkspace = target.type === 'workspace';
+  const isDirectory = target.type === 'directory';
+  const isCard = target.type === 'card';
   const isFile = !isWorkspace && !isDirectory;
-  const isConfigFile = isFile && ['json', 'pack'].includes((contextMenuTarget.value.label as string).split('.').pop()?.toLowerCase() || '');
-  const isImage = contextMenuTarget.value.type === 'image';
+  const isConfigFile = isFile && ['json', 'pack'].includes((target.label as string).split('.').pop()?.toLowerCase() || '');
+  const isImage = target.type === 'image';
 
   const options = [];
-  const isBookmarked = isCard && typeof contextMenuTarget.value.path === 'string' && isPathBookmarked(contextMenuTarget.value.path);
+  const isBookmarked = isCard && typeof target.path === 'string' && isPathBookmarked(target.path);
 
   // 1. 新建卡牌（工作空间和目录）
   if (isWorkspace || isDirectory) {
@@ -1089,6 +1067,16 @@ const contextMenuOptions = computed(() => {
       label: t('workspaceMain.fileTree.contextMenu.newCard'),
       key: 'create-card',
       icon: () => h(NIcon, { component: DocumentOutline })
+    });
+    options.push({
+      label: t('workspaceMain.fileTree.template.entry'),
+      key: 'create-template',
+      icon: () => h(NIcon, { component: GridOutline })
+    });
+    options.push({
+      label: t('workspaceMain.fileTree.createCard.importImage'),
+      key: 'import-card',
+      icon: () => h(NIcon, { component: ImageOutline })
     });
   }
 
@@ -1215,7 +1203,7 @@ const contextMenuOptions = computed(() => {
   }
 
   return options;
-});
+}
 
 // 解析文件名和扩展名
 const parseFileName = (fileName: string) => {
@@ -1272,6 +1260,37 @@ const convertFileTreeData = (node: any): ExtendedTreeOption => {
 };
 
 const isCardNode = (option: TreeOption | null) => option?.type === 'card';
+
+// 节点 key 形如 "<path>_<扫描序号>"，跨次扫描会变；按 path 找节点更可靠
+const findPathChain = (
+  nodes: TreeOption[] | undefined,
+  targetPath: string,
+  chain: TreeOption[] = [],
+): TreeOption[] => {
+  if (!nodes) return [];
+  for (const n of nodes) {
+    const next = [...chain, n];
+    const p = (n as any).path || '';
+    if (p === targetPath) return next;
+    const found = findPathChain((n as any).children, targetPath, next);
+    if (found.length) return found;
+  }
+  return [];
+};
+
+// 选中项若只有 path（例如从上次会话恢复），解析出真实 key 并展开祖先
+const syncSelectionFromPath = () => {
+  const target = String((props.selectedFile as any)?.path || '');
+  if (!target) return;
+  const chain = findPathChain(fileTreeData.value, target);
+  if (!chain.length) return;
+  const node = chain[chain.length - 1];
+  if (node?.key !== undefined) selectedKeys.value = [node.key];
+  const parents = chain.slice(0, -1).map((n) => String(n.key));
+  if (parents.length) {
+    expandedKeys.value = Array.from(new Set([...expandedKeys.value.map(String), ...parents]));
+  }
+};
 
 const collectCardPaths = (nodes: TreeOption[], bucket: Set<string>) => {
   for (const node of nodes) {
@@ -1469,7 +1488,7 @@ const computeBookmarkExpandedKeys = () => {
 };
 
 // CON-003: 使用computed缓存filterTreeByBookmarks,避免重复计算
-const displayedTreeData = computed(() => {
+const bookmarkedTree = computed(() => {
   if (!showOnlyBookmarks.value) return fileTreeData.value;
 
   // 过滤树:仅保留包含书签卡牌的分支（尽量复用原节点，必要时才浅克隆）
@@ -1502,6 +1521,53 @@ const displayedTreeData = computed(() => {
 
   return filterTree(fileTreeData.value)
 })
+
+// 查找只影响当前展示，不覆盖用户先前展开的目录和书签筛选。
+const fileQuery = ref('');
+const filterActive = computed(() => !!fileQuery.value.trim());
+const searchExpanded = ref<Array<string | number>>([]);
+const searchResults = computed(() => {
+  const words = fileQuery.value.toLowerCase().trim().split(/\s+/);
+  const folders: Array<string | number> = [];
+  let first: TreeOption | undefined;
+  const visit = (nodes: TreeOption[]): TreeOption[] => {
+    const matches: TreeOption[] = [];
+    for (const node of nodes) {
+      if (node.type === 'workspace' || node.type === 'directory') {
+        const children = visit(node.children || []);
+        if (children.length && node.key != null) {
+          folders.push(node.key);
+          matches.push({ ...node, children });
+        }
+      } else {
+        const text = [node.label, node.path, node.card_type].join(' ').toLowerCase();
+        if (words.every(word => text.includes(word))) {
+          first ??= node;
+          matches.push(node);
+        }
+      }
+    }
+    return matches;
+  };
+  const tree = visit(bookmarkedTree.value);
+  return { tree, folders, first };
+});
+const displayedTreeData = computed(() => {
+  const tree = filterActive.value ? searchResults.value.tree : bookmarkedTree.value;
+  return tree[0]?.type === 'workspace' ? tree[0].children ?? [] : tree;
+});
+watch(() => filterActive.value ? searchResults.value.folders : [], folders => { searchExpanded.value = folders; });
+
+const openFirstResult = (event: KeyboardEvent) => {
+  if (!filterActive.value || event.isComposing || multiSelectMode.value) return;
+  const file = searchResults.value.first;
+  if (file && file.key != null) handleFileSelect([file.key], [file]);
+};
+const updateExpansion = (keys: Array<string | number>) => {
+  if (filterActive.value) searchExpanded.value = keys;
+  else handleExpandedKeysChange(keys);
+};
+
 
 // 文件树操作辅助函数
 const findNodeByPath = (nodes: TreeOption[], path: string): TreeOption | null => {
@@ -1785,6 +1851,9 @@ const loadFileTree = async () => {
         expandedKeys.value = [fileTreeData.value[0].key];
       }
 
+      // 若已有选中文件（例如从上次会话恢复），按 path 解析真实 key 并展开祖先
+      syncSelectionFromPath();
+
       // EP-003: 如果返回了scanId，启动渐进式加载轮询
       if (data.scanId) {
         currentScanId.value = data.scanId;
@@ -2041,45 +2110,12 @@ const renderTreePrefix = ({ option }: { option: TreeOption }) => {
 
   // 基础图标与卡牌图标映射（外提常量）
   const baseIconMap = BASE_ICON_MAP as any;
-  const cardTypeIconMap = CARD_TYPE_ICON_MAP as any;
-
-  // 如果是卡牌类型且有card_type属性
-  if (option.type === 'card' && (option as ExtendedTreeOption).card_type) {
-    const cardType = (option as ExtendedTreeOption).card_type as string;
-    const cardIconConfig = cardTypeIconMap[cardType as keyof typeof cardTypeIconMap];
-
-    if (cardIconConfig) {
-      // 创建带emoji的图标
-      return h('div', {
-        style: {
-          display: 'flex',
-          alignItems: 'center',
-          marginRight: '6px',
-          fontSize: '14px'
-        }
-      }, [
-        h('span', {
-          style: {
-            marginRight: '4px',
-            fontSize: '12px'
-          }
-        }, cardIconConfig.emoji),
-        h(NIcon, {
-          component: cardIconConfig.component,
-          color: '#42a5f5',
-          size: 14
-        })
-      ]);
-    }
-  }
-
-  // 普通卡牌类型（没有card_type属性的.card文件）
   if (option.type === 'card') {
+    const type = (option as ExtendedTreeOption).card_type || '';
+    const key = type.replace(/^大画-|-大画$/g, '') as keyof typeof CARD_TYPE_ICON_MAP;
     return h(NIcon, {
-      component: DocumentOutline,
-      color: '#42a5f5',
-      size: 14,
-      style: iconStyle
+      component: CARD_TYPE_ICON_MAP[key] || DocumentOutline,
+      title: type, color: 'var(--blue)', size: 16, style: iconStyle
     });
   }
 
@@ -2104,15 +2140,11 @@ const handleFileSelect = (keys: Array<string | number>, options: TreeOption[]) =
 
   // 如果点击的是文件夹或工作空间节点，只展开/折叠，不触发文件切换
   if (selectedOption.type === 'directory' || selectedOption.type === 'workspace') {
-    // 切换展开状态
     const key = selectedOption.key;
-    if (expandedKeys.value.includes(key)) {
-      // 如果已展开，则折叠
-      expandedKeys.value = expandedKeys.value.filter(k => k !== key);
-    } else {
-      // 如果已折叠，则展开
-      expandedKeys.value = [...expandedKeys.value, key];
-    }
+    if (key == null) return;
+    const keysToToggle = filterActive.value ? searchExpanded : expandedKeys;
+    keysToToggle.value = keysToToggle.value.includes(key)
+      ? keysToToggle.value.filter(k => k !== key) : [...keysToToggle.value, key];
 
     // 目录展开/折叠后上报可见节点优先级（EP-002）
     debouncedReportVisibleNodes();
@@ -2146,10 +2178,7 @@ const handleFileSelect = (keys: Array<string | number>, options: TreeOption[]) =
 
 // 多选模式切换处理
 const handleMultiSelectModeChange = (enabled: boolean) => {
-  if (!enabled) {
-    // 退出多选模式时，清空所有选中项
-    selectedKeys.value = [];
-  }
+  selectedKeys.value = !enabled && props.selectedFile?.key != null ? [props.selectedFile.key] : [];
 };
 
 // 全选所有卡牌
@@ -2189,55 +2218,19 @@ const handleRightClick = (e: MouseEvent, option: TreeOption) => {
   showContextMenu.value = true;
 };
 
-// 处理创建选择
-const handleCreateSelect = (key: string) => {
-  if (key === 'folder') {
-    createFolderForm.value.name = '';
-    contextMenuTarget.value = fileTreeData.value[0]; // 默认在根目录创建
-    showCreateFolderDialog.value = true;
-  } else if (key === 'card') {
-    createCardForm.value.name = '';
-    contextMenuTarget.value = fileTreeData.value[0]; // 默认在根目录创建
-    showCreateCardDialog.value = true;
-  } else if (key === 'template') {
-    contextMenuTarget.value = fileTreeData.value[0]; // 默认在根目录创建
-    showTemplateGallery.value = true;
-  }
-};
+function otherCreation(kind: 'template' | 'blankTemplate' | 'import') {
+  const parent = contextMenuTarget.value?.path as string | undefined;
+  const name = createCardForm.value.name.trim();
+  showCreateCardDialog.value = false;
+  if (kind === 'import') emit('import-card', parent, name);
+  else emit('open-templates', parent, kind === 'blankTemplate' ? name : undefined);
+}
 
-/** 从 2.0 模板库创建卡牌：写入默认字段并直接打开编辑 */
-const handleTemplateCreate = async (payload: { templateId: string; name: string; version: '2.0' | '1.0' }) => {
-  const tpl = cardTemplates.find((item) => item.id === payload.templateId);
-  if (!tpl || creatingTemplate.value) return;
-  creatingTemplate.value = true;
-  try {
-    const fileName = payload.name.endsWith('.card') ? payload.name : `${payload.name}.card`;
-    const parentPath = contextMenuTarget.value?.path;
-    const content = JSON.stringify(
-      { ...tpl.defaults, name: payload.name, art_version: payload.version },
-      null,
-      2,
-    );
-    await WorkspaceService.createFile(fileName, content, parentPath);
-
-    const newPath = parentPath ? `${parentPath}/${fileName}` : fileName;
-    const newNode: ExtendedTreeOption = {
-      label: fileName,
-      key: newPath,
-      type: 'card',
-      path: newPath,
-      card_type: String(tpl.defaults.type ?? '')
-    };
-    addNodeToTree(fileTreeData.value, parentPath, newNode);
-    emit('file-select', [newPath], newNode);
-    showTemplateGallery.value = false;
-    message.success(t('workspaceMain.fileTree.template.created'));
-  } catch (error: any) {
-    console.error('从模板创建卡牌失败:', error);
-    message.error(`${t('workspaceMain.fileTree.template.createFailed')}: ${error?.message ?? error}`);
-  } finally {
-    creatingTemplate.value = false;
-  }
+const handleRootSelect = (key: string) => {
+  const root = fileTreeData.value[0];
+  if (!root && key !== 'create-card') return;
+  contextMenuTarget.value = root ?? null;
+  handleContextMenuSelect(key);
 };
 
 // 处理右键菜单选择
@@ -2265,6 +2258,12 @@ const handleContextMenuSelect = (key: string) => {
     case 'create-folder':
       createFolderForm.value.name = '';
       showCreateFolderDialog.value = true;
+      break;
+    case 'create-template':
+      emit('open-templates', contextMenuTarget.value?.path as string | undefined);
+      break;
+    case 'import-card':
+      emit('import-card', contextMenuTarget.value?.path as string | undefined);
       break;
     case 'create-card':
       createCardForm.value.name = '';
@@ -2344,7 +2343,7 @@ const handleCreateFolder = async () => {
 
 // 处理创建卡牌
 const handleCreateCard = async () => {
-  if (!createCardFormRef.value) return;
+  if (!createCardFormRef.value || creating.value) return;
 
   try {
     await createCardFormRef.value.validate();
@@ -2376,6 +2375,7 @@ const handleCreateCard = async () => {
 
     addNodeToTree(fileTreeData.value, parentPath, newNode);
 
+    emit('file-select', [newPath], newNode);
     message.success(t('workspaceMain.fileTree.messages.createCardSuccess'));
     showCreateCardDialog.value = false;
     createCardForm.value.name = '';
@@ -2578,10 +2578,9 @@ const exportCardTask = async (cardPath: string): Promise<{ success: boolean, car
     const pathParts = cardPath.split('/');
     pathParts.pop(); // 移除文件名
     const parentPath = pathParts.join('/'); // 重新组合成目录路径
-    const filename = `${cardName}.png`;
-
-    // 导出图片到同目录
-    await CardService.saveCard(cardData, filename, parentPath);
+    await CardService.saveCardEnhanced(cardData, cardName, {
+      parentPath, format: 'PNG', watermark: batchMark.value
+    });
 
     return { success: true, cardName };
   } catch (error) {
@@ -2597,7 +2596,7 @@ const exportCardTask = async (cardPath: string): Promise<{ success: boolean, car
 
 // 多线程快速批量导出
 const startBatchExport = async () => {
-  if (batchExportCards.value.length === 0) return;
+  if (!batchMarkReady.value || batchExportCards.value.length === 0) return;
 
   batchExporting.value = true;
   batchExportedCount.value = 0;
@@ -3308,6 +3307,8 @@ watch(() => props.selectedFile, (newFile) => {
   if (newFile && newFile.key) {
     // 更新选中状态，确保树组件显示正确的选中项
     selectedKeys.value = [newFile.key];
+    // 按 path 解析真实 key 并展开祖先（key 会随扫描变化，不能直接当路径用）
+    if ((newFile as any).path) syncSelectionFromPath();
   } else {
     // 如果没有选中文件，清空选中状态
     selectedKeys.value = [];
@@ -3342,11 +3343,22 @@ onUnmounted(() => {
 
 // 导出方法供父组件调用
 defineExpose({
-  refreshFileTree
+  refreshFileTree, createRootCard: () => handleRootSelect('create-card'),
+  addCreatedCard: (parent: string | undefined, node: TreeOption) => addNodeToTree(fileTreeData.value, parent, node)
 });
 </script>
 
 <style scoped>
+.creation-alternatives {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.creation-alternatives small { font-size: 13px; color: var(--fg-2); }
+
 /* EP-003: 渐进式加载图标旋转动画 */
 :deep(.icon-spin) {
   animation: icon-spin-animation 1s linear infinite;
@@ -3366,7 +3378,7 @@ defineExpose({
 .batch-export-status {
   text-align: center;
   padding: 16px;
-  background: rgba(102, 126, 234, 0.05);
+  background: var(--blue-bg);
   border-radius: 8px;
   min-height: 60px;
   display: flex;
@@ -3378,9 +3390,9 @@ defineExpose({
 .concurrent-status {
   margin-top: 12px;
   padding: 12px;
-  background: rgba(102, 126, 234, 0.08);
+  background: var(--blue-bg);
   border-radius: 6px;
-  border-left: 4px solid #667eea;
+  border-left: 4px solid var(--blue);
 }
 
 .active-tasks {
@@ -3402,16 +3414,16 @@ defineExpose({
 }
 
 .active-tasks::-webkit-scrollbar-thumb {
-  background: #667eea;
+  background: var(--blue);
   border-radius: 2px;
 }
 
 /* 高级导出进度样式 */
 .advanced-export-progress {
   padding: 12px;
-  background: rgba(118, 75, 162, 0.05);
+  background: var(--blue-bg);
   border-radius: 8px;
-  border-left: 4px solid #764ba2;
+  border-left: 4px solid var(--blue-line);
 }
 
 .export-statistics {
@@ -3424,19 +3436,19 @@ defineExpose({
 /* 进度条动画 */
 :deep(.n-progress-graph-line-fill) {
   transition: width 0.3s ease;
-  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+  background: var(--blue);
 }
 
 :deep(.n-progress-text) {
   font-weight: 600;
-  color: #667eea;
+  color: var(--blue);
 }
 
 .export-logs {
-  border: 1px solid #e0e0e0;
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 12px;
-  background: #f8f9fa;
+  background: var(--bg-3);
 }
 
 .log-content {
@@ -3451,15 +3463,15 @@ defineExpose({
 }
 
 .log-item.error {
-  color: #d32f2f;
+  color: var(--red);
 }
 
 .log-item.warning {
-  color: #ed6c02;
+  color: var(--amber);
 }
 
 .log-item.success {
-  color: #2e7d32;
+  color: var(--green);
 }
 
 /* 进度条样式优化 */
@@ -3468,47 +3480,52 @@ defineExpose({
 }
 
 :deep(.n-progress-graph-line-fill) {
-  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+  background: var(--blue);
 }
 
 .file-tree-pane {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.95);
+  background: var(--bg-2);
+  border-right: 1px solid var(--line);
   backdrop-filter: blur(10px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
   transition: width var(--resize-transition);
   will-change: width;
 }
 
 .pane-header {
   flex-shrink: 0;
-  padding: 12px 16px;
-  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  min-height: var(--pane-header-h);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--sp3);
+  /* mc-i10n 的 panel-head 模式：底色 + 细分割线，强调色只用于选中态 */
+  background: var(--bg-3);
+  color: var(--fg);
+  border-bottom: 1px solid var(--line);
 }
 
 .pane-title {
-  font-weight: 600;
-  font-size: 14px;
-  color: white;
+  font-weight: 650;
+  font-size: var(--fs-md);
+  color: var(--fg);
 }
 
 /* 头部按钮样式优化 */
 .header-button {
-  background: rgba(255, 255, 255, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: white;
-  transition: all 0.2s ease;
+  background: transparent;
+  border: 1px solid var(--line-2);
+  color: var(--fg-3);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
 }
 
 .header-button:hover {
-  background: rgba(255, 255, 255, 0.25);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  color: white;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+  background: var(--bg-4);
+  border-color: var(--blue);
+  color: var(--fg);
 }
 
 .header-button:active {
@@ -3522,7 +3539,7 @@ defineExpose({
   flex-direction: column;
   overflow: hidden; /* 由内部 n-spin-container 承担滚动，避免双滚动条 */
   padding: 0; /* 避免产生额外溢出导致多余滚动条 */
-  background: linear-gradient(145deg, #f8fafc 0%, #e2e8f0 100%);
+  background: var(--bg-2);
   /* 移动端滚动优化 */
   -webkit-overflow-scrolling: touch;
   /* 确保滚动容器有正确的高度 */
@@ -3546,14 +3563,19 @@ defineExpose({
   height: 100%;
 }
 
+.tree-filters :deep(.n-checkbox .n-checkbox__label) {
+  padding: 0 0 0 5px;
+  font-size: var(--fs-xs);
+}
 .file-tree-toolbar {
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.65);
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: var(--sp1);
+  padding: var(--sp2) var(--sp3);
+  background: var(--bg-3);
+  border-bottom: 1px solid var(--line);
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  align-items: stretch;
   width: 100%;
   box-sizing: border-box;
   min-width: 0;
@@ -3562,19 +3584,19 @@ defineExpose({
 .toolbar-title {
   font-weight: 600;
   font-size: 13px;
-  color: #f59e0b;
+  color: var(--amber);
 }
 
 .temp-workspace-container {
-  padding: 12px 16px;
-  border-top: 1px solid rgba(102, 126, 234, 0.15);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(236, 233, 254, 0.95) 100%);
+  padding: var(--sp3) var(--sp4);
+  border-top: 1px solid var(--line);
+  background: var(--bg-3);
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 
 .temp-workspace-container.is-drag-over {
-  border-color: rgba(102, 126, 234, 0.45);
-  background: linear-gradient(180deg, rgba(236, 233, 254, 0.98) 0%, rgba(208, 196, 255, 0.98) 100%);
+  border-color: var(--blue);
+  background: var(--blue-bg);
 }
 
 .temp-workspace-header {
@@ -3585,9 +3607,9 @@ defineExpose({
 }
 
 .temp-workspace-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: #4c1d95;
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: var(--fg-2);
 }
 
 .temp-workspace-list {
@@ -3602,7 +3624,7 @@ defineExpose({
 
 .temp-workspace-empty {
   font-size: 12px;
-  color: #6b7280;
+  color: var(--fg-3);
 }
 
 /* 树组件样式优化 */
@@ -3613,11 +3635,11 @@ defineExpose({
 }
 
 :deep(.n-tree-node-content:hover) {
-  background-color: rgba(102, 126, 234, 0.1);
+  background-color: var(--blue-bg);
 }
 
 :deep(.n-tree-node-content--selected) {
-  background: linear-gradient(90deg, rgba(102, 126, 234, 0.15) 0%, rgba(118, 75, 162, 0.15) 100%);
+  background: linear-gradient(90deg, var(--blue-bg) 0%, var(--blue-bg) 100%);
 }
 
 /* 模态对话框优化 */
@@ -3649,17 +3671,17 @@ defineExpose({
 }
 
 :deep(.n-button--primary) {
-  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+  background: var(--blue);
   border: none;
 }
 
 :deep(.n-button--primary:hover) {
-  background: linear-gradient(90deg, #5a67d8 0%, #6b46c1 100%);
+  background: linear-gradient(90deg, var(--blue) 0%, #6b46c1 100%);
   transform: translateY(-1px);
 }
 
 :deep(.n-button--error) {
-  background: linear-gradient(90deg, #ef4444 0%, #dc2626 100%);
+  background: linear-gradient(90deg, var(--red) 0%, #dc2626 100%);
   border: none;
 }
 
@@ -3692,7 +3714,7 @@ defineExpose({
 
 :deep(.n-form-item-label) {
   font-weight: 500;
-  color: #374151;
+  color: var(--fg);
   font-size: 12px;
 }
 
@@ -3721,20 +3743,20 @@ defineExpose({
 }
 
 :deep(.n-slider-rail) {
-  background: #e2e8f0;
+  background: var(--bg-4);
 }
 
 :deep(.n-slider-fill) {
-  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+  background: var(--blue);
 }
 
 :deep(.n-slider-handle) {
-  border: 2px solid #667eea;
-  background: white;
+  border: 2px solid var(--blue);
+  background: var(--bg-2);
 }
 
 :deep(.n-slider-handle:hover) {
-  border-color: #5a67d8;
+  border-color: var(--blue);
 }
 
 /* Lama模型提示样式 */
@@ -3748,11 +3770,11 @@ defineExpose({
 
 /* 高级导出进度条样式 */
 .advanced-export-progress :deep(.n-progress-graph-line-fill) {
-  background: linear-gradient(90deg, #764ba2 0%, #667eea 100%);
+  background: var(--blue);
 }
 
 .advanced-export-progress :deep(.n-progress-text) {
-  color: #764ba2;
+  color: var(--blue-line);
 }
 
 /* 紧凑布局优化 */
@@ -3782,7 +3804,7 @@ defineExpose({
 .n-form-item .n-text {
   font-size: 11px;
   font-family: monospace;
-  color: #667eea;
+  color: var(--blue);
   font-weight: 500;
 }
 
@@ -3801,11 +3823,6 @@ defineExpose({
 
 /* 移动端文件树滚动优化 */
 @media (max-width: 768px) {
-  .file-tree-pane {
-    height: calc(80vh - 64px);
-    max-height: calc(80vh - 64px);
-  }
-
   .file-tree-content {
     padding: 8px;
     flex: 1;

@@ -25,7 +25,7 @@ class CardNumberingTests(unittest.TestCase):
             start_number=1,
         )
 
-    def test_player_cards_follow_fixed_class_order_and_level_sorting(self):
+    def test_class_order_puts_multiclass_after_neutral(self):
         cards = [
             {"filename": "guardian-2.card", "name": "守护二级", "type": "事件卡", "class": "守护者", "level": 2},
             {"filename": "seeker-0.card", "name": "探求零级", "type": "技能卡", "class": "探求者", "level": 0},
@@ -48,10 +48,90 @@ class CardNumberingTests(unittest.TestCase):
                 "mystic-1.card",
                 "rogue-0.card",
                 "survivor-3.card",
-                "multiclass-0.card",
                 "neutral-0.card",
+                "multiclass-0.card",
             ],
         )
+
+    def test_priority_and_creation_order(self):
+        cards = [
+            dict(filename="skill", type="技能卡", level=0, file_created=2),
+            dict(filename="event", type="事件卡", level=2, file_created=4),
+            dict(filename="asset", type="支援卡", level=4, file_created=1),
+            dict(filename="seeker", type="调查员", file_created=3),
+        ]
+        for card in cards:
+            card["class"] = "探求者" if card["filename"] == "seeker" else "守卫者"
+
+        def names(**options):
+            return [c["filename"] for c in self.module.generate_numbering_plan(cards, [], sort_options=options)]
+        self.assertEqual(names(), ["seeker", "asset", "event", "skill"])
+        self.assertEqual(names(keys=["type", "class"]), ["seeker", "asset", "event", "skill"])
+        self.assertEqual(names(keys=["class", "level"]), ["seeker", "skill", "event", "asset"])
+        self.assertEqual(names(keys=["created"]), ["seeker", "asset", "skill", "event"])
+        self.assertEqual(names(keys=["created"], newest_first=True), ["seeker", "event", "skill", "asset"])
+
+    def test_unknown_dates_last_and_ties_keep_draft_order(self):
+        cards = [dict(filename="missing"), dict(filename="b", file_created=4), dict(filename="a", file_created=4)]
+        plan = self.module.generate_numbering_plan(cards, [], start_number=17,
+                                                  sort_options={"keys": ["created"], "newest_first": True})
+        self.assertEqual([r["filename"] for r in plan], ["b", "a", "missing"])
+        self.assertEqual([r["card_number"] for r in plan], ["17", "18", "19"])
+
+    def test_signature_variants_and_shared_signatures(self):
+        config = {"signatures": [{"path": "sig"}]}
+        cards = [
+            dict(filename="parallel", type="调查员", duplicate_of="main", tts_config=config, file_created=1),
+            dict(filename="sig", type="敌人卡", file_created=2),
+            dict(filename="alt", signature_base="sig", type="技能卡", file_created=3),
+            dict(filename="main", type="调查员", tts_config=config, file_created=4),
+        ]
+        for linked, expected in [(True, ["parallel","main","sig","alt"]), (False, ["parallel","main","sig","alt"])]:
+            result = self.module.sort_cards_in_group(cards, {"keys":["created"], "keep_related":linked})
+            self.assertEqual([r["filename"] for r in result], expected)
+
+    def test_all_investigators_and_signatures_before_class_type_level(self):
+        cards = [
+            dict(filename="event", type="事件卡", level=0),
+            dict(filename="asset3", type="支援卡", level=3),
+            dict(filename="asset0", type="大画-支援卡", level=0),
+            dict(filename="enemy", type="敌人卡", encounter_group="E", quantity=1),
+            dict(filename="weakness", type="敌人卡", encounter_group="E", quantity=2),
+            dict(filename="inv2", type="调查员", tts_config={"signatures":[{"path":"weakness"}]}),
+            dict(filename="inv1", type="调查员", tts_config={"signatures":[{"path":"sig"}]}),
+            dict(filename="sig", type="技能卡"),
+        ]
+        for card in cards:
+            card["class"] = "探求者" if card["filename"] == "inv2" else "守卫者"
+        plan = self.module.generate_numbering_plan(cards, [{"name":"E"}], start_number=8)
+        self.assertEqual([r["filename"] for r in plan],
+                         ["inv1", "sig", "inv2", "weakness", "asset0", "asset3", "event", "enemy"])
+        self.assertEqual(plan[3]["encounter_group_number"], "1-2/3")
+        self.assertEqual(plan[-1]["encounter_group_number"], "3/3")
+        self.assertEqual(plan[-1]["card_number"], "15")
+
+    def test_group_order_and_ranges_after_sorting(self):
+        cards = [dict(filename="a", encounter_group="set", quantity=2, file_created=3),
+                 dict(filename="b", encounter_group="set", quantity=1, file_created=2),
+                 dict(filename="c", file_created=1)]
+        plan = self.module.generate_numbering_plan(cards, [{"name":"set"}], "after", 8,
+                                                  sort_options={"keys":["created"]})
+        self.assertEqual([(c["filename"], c["encounter_group_number"]) for c in plan],
+                         [("b", "1/3"), ("a", "2-3/3"), ("c", "")])
+
+    def test_no_silent_card_loss(self):
+        cards = [dict(filename="a", bonded_to="b"), dict(filename="b", bonded_to="a")]
+        with self.assertRaises(ValueError):
+            self.module.sort_cards_in_group(cards)
+        for keys in [[], ["type","type"], ["other"]]:
+            with self.assertRaises(ValueError):
+                self.module.parse_sort({"keys":keys})
+
+    def test_creation_time_fallback(self):
+        parse = self.module.stored_creation_time
+        self.assertEqual(parse("2024-01-01T00:00:00Z"), parse(1704067200000))
+        self.assertEqual(parse("1704067200"), 1704067200)
+        self.assertIsNone(parse(""))
 
     def test_investigator_is_followed_by_signature_cards(self):
         cards = [

@@ -42,7 +42,7 @@ export default {
       selectDirectory: '请选择目录',
       footerIcon: '底标图标',
       selectImage: '请选择图片',
-      footerIconDesc: '选择根目录下的PNG图片作为底标图标',
+      footerIconDesc: '选择根目录下的 PNG 或 SVG 作为底部图标',
       copyright: '底标版权信息',
       relativePath: '相对路径: {path}'
     },

@@ -49,6 +49,7 @@ class Card2ArkhamDBConverter:
         "双手": "Hand x2",
         "法术": "Arcane",
         "双法术": "Arcane x2",
+        "头部": "Head",
         "塔罗": "Tarot"
     }
 
@@ -69,6 +70,21 @@ class Card2ArkhamDBConverter:
         "敌库卡背"
     }
 
+    # 默认卡背不导出图片：build 用官方默认链接渲染（无需自定义卡图）
+    DEFAULT_BACK_URLS = {
+        "玩家卡背": "https://assets.arkham.build/back_player.jpg",
+        "定制卡背": "https://assets.arkham.build/back_player.jpg",
+        "遭遇卡背": "https://assets.arkham.build/back_encounter.jpg",
+        "敌库卡背": "https://assets.arkham.build/back_encounter.jpg",
+    }
+
+    def _default_back_url(self) -> Optional[str]:
+        """卡背是默认玩家/遭遇卡背时返回对应的官方默认链接，否则 None（需要导出自己的卡背图）。"""
+        back = self.card_data.get("back")
+        if not isinstance(back, dict):
+            return None
+        return self.DEFAULT_BACK_URLS.get(str(back.get("type", "")))
+
     def __init__(
             self,
             card_data: Dict[str, Any],
@@ -77,7 +93,14 @@ class Card2ArkhamDBConverter:
             workspace_manager,
             encounter_sets: List[Dict[str, Any]] = [],
             signature_to_investigator: Dict[str, str] = None,
-            customization_text_map: Dict[str, str] = None
+            customization_text_map: Dict[str, str] = None,
+            use_build_code: bool = False,
+            script_id_to_build_code: Dict[str, str] = None,
+            image_base: str = "",
+            parallel_investigator_map: Dict[str, str] = None,
+            optional_signature_codes: set = None,
+            signature_alt_map: Dict[str, List[str]] = None,
+            code_by_filename: Dict[str, str] = None
     ) -> None:
         """
         初始化转换器
@@ -89,6 +112,7 @@ class Card2ArkhamDBConverter:
             signature_to_investigator: 签名卡ID到调查员ID的映射字典
         """
         self.encounter_sets = encounter_sets
+        self._raw_subtype = card_data.get('subtype') if isinstance(card_data, dict) else None
         back = card_data.get('back') if isinstance(card_data, dict) else None
         back_name = back.get('name') if isinstance(back, dict) and isinstance(back.get('name'), str) else None
         adapter = CardAdapter(card_data, workspace_manager.font_manager, other_side_name=back_name)
@@ -103,6 +127,13 @@ class Card2ArkhamDBConverter:
         self.workspace_manager = workspace_manager
         self.signature_to_investigator = signature_to_investigator or {}
         self.customization_text_map = customization_text_map or {}
+        self.use_build_code = use_build_code
+        self.script_id_to_build_code = script_id_to_build_code or {}
+        self.image_base = image_base or ""
+        self.parallel_investigator_map = parallel_investigator_map or {}
+        self.optional_signature_codes = optional_signature_codes or set()
+        self.signature_alt_map = signature_alt_map or {}
+        self.code_by_filename = code_by_filename or {}
 
     def convert(self) -> List[Dict[str, Any]]:
         """
@@ -140,6 +171,16 @@ class Card2ArkhamDBConverter:
 
         # 转换主卡
         card_data = converter()
+
+        # 平行调查员（subtype=平行）：输出 alternate_of 指向原版调查员
+        if card_type == "调查员":
+            card_data = self._add_parallel_fields(card_data)
+
+        # 进阶/替换签名卡：输出真实布尔属性（不改正文）
+        card_data = self._add_signature_variant(card_data)
+
+        # 相同卡/重印：duplicate_of（指向原卡 code）
+        card_data = self._add_duplicate_of(card_data)
 
         # 对所有非调查员卡检查是否需要添加restrictions
         if card_type != "调查员":
@@ -238,17 +279,20 @@ class Card2ArkhamDBConverter:
         Returns:
             转换后的背面卡牌对象
         """
-        # 创建背面转换器
+        # 获取正面的code（背面的 build_code 用它加 b 后缀派生，卡图 URL 才能走和正面一样的规则）
+        front_code = self._extract_code_from_gmnotes()
+
+        # 创建背面转换器：必须带上 image_base / use_build_code，
+        # 否则背面卡图会退回本地 file:// 路径（build 拿不到图）
         back_converter = Card2ArkhamDBConverter(
-            card_data={"back": {}, **back_data},  # 将back_data作为主数据
+            card_data={"back": {}, "build_code": f"{front_code}b", **back_data},
             card_meta=self.card_meta,
             pack_code=self.pack_code,
             workspace_manager=self.workspace_manager,
-            signature_to_investigator=self.signature_to_investigator
+            signature_to_investigator=self.signature_to_investigator,
+            use_build_code=self.use_build_code,
+            image_base=self.image_base,
         )
-
-        # 获取正面的code
-        front_code = self._extract_code_from_gmnotes()
 
         # 转换背面
         back_cards = back_converter.convert()
@@ -298,6 +342,11 @@ class Card2ArkhamDBConverter:
 
     def _extract_code_from_gmnotes(self) -> str:
         """提取卡牌脚本ID（v2 优先，回退旧 GMNotes 解析）"""
+        # arkham.build / ArkhamHorror 链路：优先使用独立 build_code（:slug:NNN）
+        if self.use_build_code:
+            bc = self.card_data.get('build_code')
+            if isinstance(bc, str) and bc.strip():
+                return bc.strip()
         # v2：直接读 tts_config.script_id 或 fallback 到 card.id 规范化
         tcfg = self.card_data.get('tts_config') or {}
         if isinstance(tcfg, dict) and str(tcfg.get('version', '')).lower() == 'v2':
@@ -319,6 +368,12 @@ class Card2ArkhamDBConverter:
         except:
             id_match = re.search(r'"id"\s*:\s*"([^"]+)"', gm_notes)
             return id_match.group(1) if id_match else ""
+
+    def _resolve_signature_code(self, sig_id: str) -> str:
+        """签名卡 code：arkham.build 链路将 TTS 脚本ID 翻译为 build_code"""
+        if self.use_build_code and self.script_id_to_build_code:
+            return self.script_id_to_build_code.get(sig_id, sig_id)
+        return sig_id
 
     def _extract_position(self) -> int:
         """从卡牌编号中提取位置数字"""
@@ -392,6 +447,7 @@ class Card2ArkhamDBConverter:
             "👹": "[elder_thing]",
             "🐙": "[auto_fail]",
             "⭐": "[elder_sign]",
+            "📖": "[codex]", "<抄本>": "[codex]", "<codex>": "[codex]",
             "⭕": "[reaction]",
             "➡️": "[action]",
             "⚡": "[free]",
@@ -406,18 +462,23 @@ class Card2ArkhamDBConverter:
             '🕵️': '[per_investigator]',
             '🔵': '-',
             '<nbsp>': ' ',
-            '<upg>': '☐',
-            '<升级>': '☐',
+            '<upg>': '□',      # build 只认 U+25A1；U+2610 会当成普通字符留在卡面上
+            '<升级>': '□',
         }
 
         result = text
+        # CardAdapter 渲染卡图时会把 <upg> 包成 <font ...>☐</font>，先还原成纯 □
+        result = re.sub(r'<font[^>]*>\s*☐\s*</font>', '□', result)
+        result = result.replace('☐', '□')
         for emoji, code in emoji_map.items():
             result = result.replace(emoji, code)
 
         # 处理粗体标记
         result = re.sub(r'【([^】]+)】', r'<b>\1</b>', result)
 
-        # 处理特性标记
+        # 处理特性标记（CardAdapter 已将 {特性} 转成 <trait>特性</trait>）
+        result = re.sub(r'<trait>(.*?)</trait>', r'[[\1]]', result)
+        # 兜底：直接 {特性} 写法
         result = re.sub(r'\{([^}]+)\}', r'[[\1]]', result)
 
         # 处理调查员标记
@@ -429,6 +490,28 @@ class Card2ArkhamDBConverter:
         """获取图片URL"""
         urls = {}
 
+        # 本地卡图模式：由 base URL + build_code 派生（复用本地 HTTP 服务的卡图，
+        # 如 ArkhamHorror 的 img/arkham/homebrew/<slug>/cards/<NNN>.avif）
+        if self.image_base:
+            build_code = self.card_data.get("build_code") or ""
+            parts = (build_code or "").split(":")
+            if len(parts) >= 3:
+                slug = parts[1]
+                localpart = parts[-1]
+                base = f"{self.image_base.rstrip('/')}/homebrew/{slug}/cards/{localpart}"
+                urls["image_url"] = f"{base}.avif"
+                urls["thumbnail_url"] = f"{base}_thumbnail.avif"
+                # v2.0 双面卡（含调查员独立背面）：背面用 <NNN>b.avif / <NNN>b_thumbnail.avif
+                # 默认玩家/遭遇卡背不导出图片，直接用官方默认链接
+                if str(self.card_data.get("version", "")) == "2.0":
+                    default_back = self._default_back_url()
+                    if default_back:
+                        urls["back_image_url"] = default_back
+                    else:
+                        urls["back_image_url"] = f"{base}b.avif"
+                        urls["back_thumbnail_url"] = f"{base}b_thumbnail.avif"
+                return urls
+
         front_url = self.card_meta.get("original_front_url", self.card_meta.get("front_url", ""))
         back_url = self.card_meta.get("original_back_url", self.card_meta.get("back_url", ""))
         front_thumbnail_url = self.card_meta.get("front_thumbnail_url", "")
@@ -438,13 +521,16 @@ class Card2ArkhamDBConverter:
         if front_url and not self._is_default_card_back(front_url):
             urls["image_url"] = front_url
 
-        if back_url and not self._is_default_card_back(back_url):
+        default_back = self._default_back_url()
+        if default_back:
+            urls["back_image_url"] = default_back
+        elif back_url and not self._is_default_card_back(back_url):
             urls["back_image_url"] = back_url
 
         if front_thumbnail_url:
             urls["thumbnail_url"] = front_thumbnail_url
 
-        if back_thumbnail_url:
+        if back_thumbnail_url and not default_back:
             urls["back_thumbnail_url"] = back_thumbnail_url
 
         return urls
@@ -502,7 +588,7 @@ class Card2ArkhamDBConverter:
             "skill_agility": self.card_data.get("attribute", [0, 0, 0, 0])[3],
             "health": self.card_data.get("health", 0),
             "sanity": self.card_data.get("sanity", self.card_data.get("horror", 0)),
-            "text": self._convert_text_format(self.card_data.get("body", "")),
+            "text": self._card_text(),
             "flavor": self._convert_text_format(self.card_data.get("flavor", "")),
             "deck_limit": 1,
             "double_sided": True,
@@ -535,13 +621,67 @@ class Card2ArkhamDBConverter:
         if len(card_signatures) > 0:
             card_signatures = card_signatures[0]
             for sig_id in card_signatures.keys():
-                deck_requirements += f', card:{sig_id}'
+                code = self._resolve_signature_code(sig_id)
+                # 进阶/替换签名卡是可选项，不进 deck_requirements（只保留 restrictions）
+                if code in self.optional_signature_codes:
+                    continue
+                alts = self.signature_alt_map.get(code, [])
+                codes = [code] + alts
+                deck_requirements += f', card:{",".join(codes)}'
+        # 调查员背面的特殊携带上限（card_limit:默认/多重）
+        card_limit = self.card_data.get('card_limit')
+        if isinstance(card_limit, dict) and card_limit.get('default'):
+            extra = card_limit.get('myriad')
+            deck_requirements += f", card_limit:{card_limit['default']}" + (f"/{extra}" if extra else '')
         deck_requirements += ', random:subtype:basicweakness'
         data["deck_requirements"] = deck_requirements
 
         # 图片
         data.update(self._get_image_urls())
 
+        return data
+
+    def _card_text(self) -> str:
+        """卡牌正文（不含进阶/替换标记——标记走 advanced/replacement 布尔字段）"""
+        return self._convert_text_format(self.card_data.get("body", ""))
+
+    def _add_duplicate_of(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """相同卡/重印：把 duplicate_of（可填卡文件路径或 code）解析为原卡 code"""
+        raw = str(self.card_data.get("duplicate_of") or "").strip()
+        if not raw:
+            return data
+        code = self.code_by_filename.get(raw) or raw
+        if code and code != data.get("code"):
+            data["duplicate_of"] = code
+        return data
+
+    def _add_signature_variant(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """把「变体」字段转成 arkham.build 的真实布尔属性。
+
+        advanced → 归入「高级专属卡牌」；replacement → 归入「替换项」。
+        """
+        variant = str(self.card_data.get("signature_variant") or "").strip()
+        if variant == "进阶":
+            data["advanced"] = True
+        elif variant == "替换":
+            data["replacement"] = True
+        return data
+
+    def _add_parallel_fields(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """平行调查员（subtype=平行）：输出 alternate_of 指向原版调查员
+
+        arkham.build 通过 alternate_of → alternate_of_code 识别平行卡；
+        原版的签名卡 restrictions 也会对平行卡生效。
+        """
+        subtype = self._raw_subtype or self.card_data.get("subtype")
+        if subtype == "平行":
+            code = data.get("code", "")
+            base = self.parallel_investigator_map.get(code)
+            # 只有找到原版时才标记为平行卡，否则会被误排除出调查员列表
+            if base:
+                data["alternate_of"] = base
+                data["parallel"] = True
+                data["alt_art_investigator"] = True
         return data
 
     def _add_signature_restrictions(self, data: Dict[str, Any]) -> Dict[str, Any]:
@@ -559,7 +699,12 @@ class Card2ArkhamDBConverter:
         # 检查这张卡是否是某个调查员的签名卡
         if card_id in self.signature_to_investigator:
             investigator_id = self.signature_to_investigator[card_id]
-            data["restrictions"] = f"investigator:{investigator_id}"
+            # 归属若落在平行版上，改指原版：arkham.build 的 isSignature 只会从平行版
+            # 沿 alternate_of 反向继承（原版查不到指向平行版的 restrictions），
+            # 写成原版才能让「原版 + 平行版」两套牌组都能用。
+            # 该转换器没有日志通道（日志在 content_package_manager 里），这里只做映射
+            base_investigator = self.parallel_investigator_map.get(investigator_id, investigator_id)
+            data["restrictions"] = f"investigator:{base_investigator}"
 
         return data
 
@@ -575,6 +720,7 @@ class Card2ArkhamDBConverter:
         Card格式:
             -1: 无费用（-）
             -2: X费用
+            -5: 梦境（Dreaming）
             ≥0: 具体数值
 
         ArkhamDB格式:
@@ -582,6 +728,7 @@ class Card2ArkhamDBConverter:
             -2: X费用
             -3: *费用
             -4: ?费用
+            -5: 梦境（Dreaming）
             ≥0: 具体数值
         """
         cost = self.card_data.get("cost")
@@ -621,7 +768,7 @@ class Card2ArkhamDBConverter:
             "subname": self.card_data.get("subtitle", ""),
             "type_code": "asset",
             "faction_code": faction_codes[0],
-            "text": self._convert_text_format(self.card_data.get("body", "")),
+            "text": self._card_text(),
             "flavor": self._convert_text_format(self.card_data.get("flavor", "")),
             "is_unique": flags["is_unique"],
             "illustrator": self.card_data.get("illustrator", ""),
@@ -693,7 +840,7 @@ class Card2ArkhamDBConverter:
             "name": self._clean_name(self.card_data.get("name", "")),
             "type_code": "event",
             "faction_code": faction_codes[0],
-            "text": self._convert_text_format(self.card_data.get("body", "")),
+            "text": self._card_text(),
             "flavor": self._convert_text_format(self.card_data.get("flavor", "")),
             "is_unique": flags["is_unique"],
             "illustrator": self.card_data.get("illustrator", ""),
@@ -740,7 +887,7 @@ class Card2ArkhamDBConverter:
             "name": self._clean_name(self.card_data.get("name", "")),
             "type_code": "skill",
             "faction_code": faction_codes[0],
-            "text": self._convert_text_format(self.card_data.get("body", "")),
+            "text": self._card_text(),
             "flavor": self._convert_text_format(self.card_data.get("flavor", "")),
             "is_unique": flags["is_unique"],
             "illustrator": self.card_data.get("illustrator", ""),
@@ -777,7 +924,7 @@ class Card2ArkhamDBConverter:
             "name": self._clean_name(self.card_data.get("name", "")),
             "subname": self.card_data.get("subtitle", ""),
             "type_code": "enemy",
-            "text": self._convert_text_format(self.card_data.get("body", "")),
+            "text": self._card_text(),
             "flavor": self._convert_text_format(self.card_data.get("flavor", "")),
             "is_unique": flags["is_unique"],
             "illustrator": self.card_data.get("illustrator", ""),
@@ -843,7 +990,7 @@ class Card2ArkhamDBConverter:
             "subname": self.card_data.get("subtitle", ""),
             "type_code": "location",
             "faction_code": "mythos",
-            "text": self._convert_text_format(self.card_data.get("body", "")),
+            "text": self._card_text(),
             "flavor": self._convert_text_format(self.card_data.get("flavor", "")),
             "is_unique": flags["is_unique"],
             "illustrator": self.card_data.get("illustrator", ""),
@@ -901,7 +1048,7 @@ class Card2ArkhamDBConverter:
             "subname": self.card_data.get("subtitle", ""),
             "type_code": type_code,
             "faction_code": "mythos",
-            "text": self._convert_text_format(self.card_data.get("body", "")),
+            "text": self._card_text(),
             "flavor": self._convert_text_format(self.card_data.get("flavor", "")),
             "is_unique": flags["is_unique"],
             "illustrator": self.card_data.get("illustrator", ""),
@@ -943,7 +1090,7 @@ class Card2ArkhamDBConverter:
             "name": self._clean_name(self.card_data.get("name", "")),
             "type_code": "treachery",
             "faction_code": "mythos",
-            "text": self._convert_text_format(self.card_data.get("body", "")),
+            "text": self._card_text(),
             "flavor": self._convert_text_format(self.card_data.get("flavor", "")),
             "is_unique": flags["is_unique"],
             "illustrator": self.card_data.get("illustrator", ""),
@@ -971,7 +1118,7 @@ class Card2ArkhamDBConverter:
             "subname": self.card_data.get("subtitle", ""),
             "type_code": "story",
             "faction_code": "mythos",
-            "text": self._convert_text_format(self.card_data.get("body", "")),
+            "text": self._card_text(),
             "flavor": self._convert_text_format(self.card_data.get("flavor", "")),
             "is_unique": flags["is_unique"],
             "illustrator": self.card_data.get("illustrator", ""),
@@ -1106,7 +1253,14 @@ class Card2ArkhamDBConverter:
             # 设置deck_limit
             flags = self._get_special_flags()
             card_id = self._extract_code_from_gmnotes()
-            card_data["deck_limit"] = 1 if flags["exceptional"] else self._get_quantity()
+            if flags["exceptional"] or self.card_data.get("limit_one_per_deck"):
+                card_data["deck_limit"] = 1
+            elif card_data.get("myriad"):
+                # 多重（myriad）默认可带 3 张：arkham.build 的 cardLimit 直接读 deck_limit，
+                # 写 1 会导致牌组里只能放 1 张（官方 myriad 卡的数据也都是 3）
+                card_data["deck_limit"] = 3
+            else:
+                card_data["deck_limit"] = self._get_quantity()
 
         # 注入 customization_text（若存在绑定的定制卡）
         try:

@@ -276,7 +276,7 @@
 
 ### 4.3 上传图床
 
-为了在 TTS 中使用自定义卡牌，需要将图片上传到图床获取公网 URL。
+可使用外部图床，或按下文 TTS 导出步骤通过 Steam 云分享图片。
 
 #### 推荐图床：Cloudinary
 1. 注册 Cloudinary 账号（免费额度足够个人使用）
@@ -329,30 +329,19 @@
 
 ### 4.4 TTS 导出
 
-将内容包导出为 Tabletop Simulator 可用的 `.json` 文件。
+**内容包上传到 Steam 云**
 
-#### 导出步骤
-1. 确保所有卡牌已上传图床（或提供了图片 URL）
-2. 在内容包页面点击`导出 TTS`。
-3. 配置 TTS 导出选项：
-   - **盒子名称**：在 TTS 中显示的容器名
-   - **自动分组**：按卡牌类型自动分成多个牌堆
-   - **包含脚本**：导出 Lua 脚本（用于特殊功能）
-4. 点击`导出`，生成 `.json` 文件。
+1. 更新卡图后选择 **Steam 云 → 生成本地链接 → 导出 TTS 物品**。这一步只生成临时链接。保持制卡器运行并留在当前工作区。
+2. 查看导出日志。工作区内容包目录会保留 JSON。若没有显示 TTS 收藏路径，将 JSON 复制到游戏的 `Saves/Saved Objects`。手动指定路径可用环境变量 `ARKHAM_TTS_SAVED_OBJECTS`。Docker 需要挂载相应目录或手动复制。
+3. 在同一台电脑上开一张空桌，在 **Objects → Saved Objects** 中载入盒子，取出卡牌，翻面检查。只加载本次要上传的资源。
+4. 在 **Upload → Cloud Manager**（部分版本在 MOD 下）点向上箭头 **Upload All**，等待成功。把牌放回盒里，右键 **Save Object** 另存为新物品。
+5. 分享新副本。检查新 JSON 的 `FaceURL` 和 `BackURL`，应能在其他设备直接打开。若仍有 `/api/image-host/steam/`、`127.0.0.1`、`localhost` 或 `file:///`，重新载入缺失资源并上传、另存。原工作区 JSON 不会自动改写。
 
-#### 导入到 TTS
-1. 将导出的 `.json` 文件复制到(Windows会自动复制到此地址)：
-   - Windows: `文档\My Games\Tabletop Simulator\Saves\Saved Objects`
-   - macOS: `~/Documents/My Games/Tabletop Simulator/Saves/Saved Objects`
-2. 打开 Tabletop Simulator
-3. 点击顶部菜单 "Objects" → "Saved Objects"
-4. 在 TTS 中刷新列表，即可看到您的自定义内容包
+**牌库拼图** 在牌库向导导出正反面两张拼图。打开 [TTS 云管理器](https://kb.tabletopsimulator.com/custom-content/cloud-manager/)，点击文件夹图标分别上传，点击缩略图复制直链，按顺序粘贴到向导再生成物品。此操作无需发布创意工坊。
+
+**多语言** 在卡牌的「多语言」中编辑正反面，保存后将内容包语言设为目标语言并重新生成卡图。未填写的字段沿用原文。
 
 ![TTS 导出](screenshots/tts-export.png)
-
-**TTS 导出注意事项**：
-- 图片 URL 必须是公网可访问的 HTTPS 地址
-- 双面卡会自动处理正反面
 
 ### 4.5 arkham.build 导出
 
@@ -631,15 +620,7 @@ Lama 的安装文档参考这里：
 
 ### 6.6 TTS 导入后卡牌显示错误？
 
-**常见问题**：
-- **图片不显示**：检查图片 URL 是否为 HTTPS，且公网可访问
-- **卡牌尺寸错误**：检查是否选择了正确的卡牌类型（标准/横向/调查员）
-- **背面不显示**：确保卡牌配置中勾选了"独立背面"
-
-**调试步骤**：
-1. 在浏览器中打开图片 URL，确认可访问
-2. 检查 TTS 日志（`%USERPROFILE%\Documents\My Games\Tabletop Simulator\Logs\`）
-3. 尝试重新导出并导入
+若 TTS 显示白图，请先在同一台电脑的浏览器打开图片链接。临时链接需要保持制卡器在线，工作区和端口均应不变。联机缺图请按 4.4 检查另存后的 JSON。
 
 ### 6.7 如何备份工作区？
 

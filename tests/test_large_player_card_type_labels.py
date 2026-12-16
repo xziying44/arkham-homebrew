@@ -57,6 +57,7 @@ class FakeCard:
         return None
 
 
+@mock.patch.dict(sys.modules)
 def _load_create_card_module():
     module_name = "create_card_under_test"
     module_path = Path(__file__).resolve().parents[1] / "create_card.py"

@@ -41,3 +41,30 @@ output_card.png
 /language_config.json
 arkham-app/components.d.ts
 /text_box_cache.json
+
+# Docker 部署数据与工作区
+/data/
+/workspace/
+
+# 本机 docker compose 环境（含本机绝对路径，不入库）
+.env
+
+# Local runtime files
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+.venv/
+*.log
+*.db
+*.db-*
+*.sqlite*
+/backups/
+*.pem
+*.key
+
+# Local proofs, scratch runs and test caches
+/tmp/
+.pytest_cache/
+.coverage

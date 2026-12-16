@@ -1,269 +1,82 @@
 <template>
-  <div class="body-rich-text-editor">
-    <!-- Toolbar -->
-    <div class="editor-toolbar">
-      <!-- Format Tags -->
-      <n-space size="small" class="toolbar-group">
-        <n-tooltip trigger="hover">
+  <div class="body-rich-text-editor" :class="{ compact }">
+    <div class="editor-toolbar" role="group" :aria-label="tr('文本工具栏', 'Text toolbar')">
+      <div class="toolbar-group">
+        <button type="button" class="tool" v-for="key in formatKeys" :key="key"
+          :title="tip(key)" :aria-label="tip(key)" @mousedown.prevent @click="insertTag(key)">
+          <strong v-if="key === 'bold'">B</strong>
+          <em v-else-if="key === 'italic'">I</em>
+          <n-icon v-else-if="key === 'trait'" :component="PricetagOutline" />
+          <span v-else class="align-icon" :class="'align-icon--' + key" aria-hidden="true">
+            <span></span><span></span><span></span>
+          </span>
+        </button>
+        <button type="button" class="tool" :title="tip('flavor')" :aria-label="tip('flavor')"
+          @mousedown.prevent @click="showFlavorModal = true">
+          <n-icon :component="ChatbubbleEllipsesOutline" />
+        </button>
+      </div>
+      <div class="toolbar-group">
+        <n-popover trigger="click" placement="bottom-start" :width="252" v-model:show="showKeywordPopover">
           <template #trigger>
-            <n-button size="small" @click="wrapWithParagraph">
-              <template #icon>
-                <n-icon :component="ReorderFourOutline" />
-              </template>
-              P
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.paragraph') }}
-        </n-tooltip>
-
-        <n-tooltip trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="insertTag('bold')">
-              <template #icon>
-                <n-icon :component="TextOutline" />
-              </template>
-              <strong>B</strong>
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.bold') }}
-        </n-tooltip>
-
-        <n-tooltip trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="insertTag('trait')">
-              <template #icon>
-                <n-icon :component="PricetagOutline" />
-              </template>
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.trait') }}
-        </n-tooltip>
-
-        <n-tooltip trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="insertTag('italic')">
-              <template #icon>
-                <n-icon :component="TextOutline" />
-              </template>
-              <em>I</em>
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.italic') }}
-        </n-tooltip>
-
-        <n-tooltip trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="insertTag('center')">
-              <template #icon>
-                <span class="align-icon align-icon--center" aria-hidden="true">
-                  <span></span><span></span><span></span>
-                </span>
-              </template>
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.center') }}
-        </n-tooltip>
-
-        <n-tooltip trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="insertTag('right')">
-              <template #icon>
-                <span class="align-icon align-icon--right" aria-hidden="true">
-                  <span></span><span></span><span></span>
-                </span>
-              </template>
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.right') }}
-        </n-tooltip>
-
-        <n-tooltip v-if="isEnglishCard" trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="insertText('<nbsp>')">
-              <template #icon>
-                <n-icon :component="RemoveOutline" />
-              </template>
-              nbsp
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.nbsp') }}
-        </n-tooltip>
-
-        <n-popover
-          trigger="click"
-          placement="top-start"
-          :width="220"
-          v-model:show="showKeywordPopover"
-        >
-          <template #trigger>
-            <n-button size="small">
-              <template #icon>
-                <n-icon :component="SparklesOutline" />
-              </template>
-              {{ t('bodyRichTextEditor.keywords') }}
-              <n-icon :component="ChevronDownOutline" style="margin-left: 4px;" />
-            </n-button>
+            <button type="button" class="tool menu" :title="t('bodyRichTextEditor.keywords')" :aria-label="t('bodyRichTextEditor.keywords')" :aria-expanded="showKeywordPopover" @mousedown.prevent>
+              <n-icon :component="SparklesOutline" />
+              <span>{{ t('bodyRichTextEditor.keywords') }}</span>
+              <n-icon class="caret" :component="ChevronDownOutline" />
+            </button>
           </template>
           <div class="keyword-list">
-            <div
-              v-for="keyword in keywordList"
-              :key="keyword.value"
-              class="keyword-item"
-              @click="handleKeywordSelect(keyword.value)"
-            >
+            <button type="button" v-for="keyword in keywordList" :key="keyword.value"
+              class="keyword-item" @click="handleKeywordSelect(keyword.value)">
+              <span>{{ keyword.label }}</span>
               <span class="keyword-tag">{{ keyword.value }}</span>
-              <span class="keyword-label">{{ keyword.label }}</span>
-            </div>
+            </button>
           </div>
         </n-popover>
-      </n-space>
-
-      <n-divider vertical />
-
-      <!-- Flavor Tag with Modal -->
-      <n-tooltip trigger="hover">
-        <template #trigger>
-          <n-button size="small" @click="showFlavorModal = true">
-            <template #icon>
-              <n-icon :component="ChatbubbleEllipsesOutline" />
-            </template>
-          </n-button>
-        </template>
-        {{ t('bodyRichTextEditor.tooltip.flavor') }}
-      </n-tooltip>
-
-      <n-divider vertical />
-
-      <!-- Quick Insert -->
-      <n-space size="small" class="toolbar-group">
-        <n-tooltip trigger="hover">
+        <n-popover trigger="click" placement="bottom-start" style="width: min(422px, 96vw); box-sizing: border-box; padding: 10px"
+          v-model:show="showIconPopover">
           <template #trigger>
-            <n-button size="small" @click="insertText('<hr>')">
-              <template #icon>
-                <n-icon :component="RemoveOutline" />
-              </template>
-            </n-button>
+            <button type="button" class="tool menu" :title="t('bodyRichTextEditor.icons')" :aria-label="t('bodyRichTextEditor.icons')" :aria-expanded="showIconPopover" @mousedown.prevent>
+              <n-icon :component="GridOutline" />
+              <span>{{ t('bodyRichTextEditor.icons') }}</span>
+              <n-icon class="caret" :component="ChevronDownOutline" />
+            </button>
           </template>
-          {{ t('bodyRichTextEditor.tooltip.hr') }}
-        </n-tooltip>
-
-        <n-tooltip trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="showSizeModal = true">
-              <template #icon>
-                <n-icon :component="ResizeOutline" />
-              </template>
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.fontSize') }}
-        </n-tooltip>
-
-        <n-tooltip trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="insertText('<fullname>')">
-              <template #icon>
-                <n-icon :component="PersonOutline" />
-              </template>
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.fullname') }}
-        </n-tooltip>
-
-        <n-tooltip trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="insertText('<fullnameb>')">
-              <template #icon>
-                <n-icon :component="PersonOutline" />
-              </template>
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.fullnameBack') }}
-        </n-tooltip>
-
-        <n-tooltip trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="insertText('<upg>')">
-              <template #icon>
-                <n-icon :component="CheckboxOutline" />
-              </template>
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.upg') }}
-        </n-tooltip>
-
-        <n-tooltip trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="showIblockModal = true">
-              <template #icon>
-                <n-icon :component="PricetagsOutline" />
-              </template>
-              IB
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.iblock') }}
-        </n-tooltip>
-
-        <n-tooltip trigger="hover">
-          <template #trigger>
-            <n-button size="small" @click="openColumnModal">
-              <template #icon>
-                <n-icon :component="GridOutline" />
-              </template>
-            </n-button>
-          </template>
-          {{ t('bodyRichTextEditor.tooltip.column') }}
-        </n-tooltip>
-      </n-space>
-
-      <n-divider vertical />
-
-      <!-- Icon Popover Grid -->
-      <n-popover
-        trigger="click"
-        placement="top-start"
-        :width="320"
-        v-model:show="showIconPopover"
-      >
-        <template #trigger>
-          <n-button size="small">
-            <template #icon>
-              <n-icon :component="SparklesOutline" />
-            </template>
-            {{ t('bodyRichTextEditor.icons') }}
-            <n-icon :component="ChevronDownOutline" style="margin-left: 4px;" />
-          </n-button>
-        </template>
-        <div class="icon-grid">
-          <div
-            v-for="icon in iconList"
-            :key="icon.key"
-            class="icon-grid-item"
-            @click="handleIconSelect(icon.emoji)"
-          >
-            <span class="icon-emoji">{{ icon.emoji }}</span>
-            <span class="icon-label">{{ icon.label }}</span>
-          </div>
-        </div>
-      </n-popover>
-
-      <n-divider vertical />
-
-      <!-- Spellcheck Switch -->
-      <n-space align="center" class="toolbar-group">
-        <n-text depth="3" style="font-size: 12px;">{{ t('bodyRichTextEditor.spellcheck') }}</n-text>
-        <n-switch v-model:value="spellcheckEnabled" size="small" />
-      </n-space>
+          <n-input ref="iconSearch" v-model:value="query" size="small" clearable
+            :placeholder="tr('搜索图标，或在正文输入 / 调出', 'Search icons or type / in the editor')"
+            @keydown.enter="insertFirstMatch" @keydown.esc="showIconPopover = false">
+            <template #prefix><n-icon :component="SearchOutline" /></template>
+          </n-input>
+          <TextIconGrid :icons="filteredIcons" @choose="handleIconSelect">
+            {{ tr('没有匹配的图标', 'No matching icons') }}
+          </TextIconGrid>
+        </n-popover>
+      </div>
+      <div class="toolbar-group actions">
+        <n-dropdown trigger="click" placement="bottom-end" :options="insertOptions" @select="runAction">
+          <button type="button" class="tool menu" :aria-label="tr('更多插入', 'Insert more')" :title="tr('更多插入', 'Insert more')" @mousedown.prevent>
+            <n-icon :component="AddOutline" /><span>{{ tr('插入', 'Insert') }}</span>
+            <n-icon class="caret" :component="ChevronDownOutline" />
+          </button>
+        </n-dropdown>
+        <n-dropdown trigger="click" placement="bottom-end" :options="toolOptions" @select="runAction">
+          <button type="button" class="tool menu" :aria-label="tr('工具', 'Tools')" :title="tr('工具', 'Tools')" @mousedown.prevent>
+            <n-icon :component="OptionsOutline" /><span>{{ tr('工具', 'Tools') }}</span>
+            <n-icon class="caret" :component="ChevronDownOutline" />
+          </button>
+        </n-dropdown>
+      </div>
+      <span v-if="compact" class="compact-count">{{ characterCount }}{{ maxlength ? '/' + maxlength : tr(' 字', ' chars') }}</span>
     </div>
 
     <!-- Editor with Line Numbers -->
     <div class="editor-container">
-      <div class="line-numbers" ref="lineNumbersRef">
+      <div v-show="numbered" class="line-numbers" aria-hidden="true" ref="lineNumbersRef">
         <div class="line-number-spacer" :style="{ height: lineNumberPaddingTop + 'px' }" />
-        <template v-for="(lineInfo, index) in visibleLineInfoList" :key="lineNumberStartIndex + index">
-          <div class="line-number" :style="{ height: lineInfo.height + 'px' }">
-            {{ lineInfo.lineNum > 0 ? lineInfo.lineNum : '' }}
-          </div>
-        </template>
+        <div v-for="(lineInfo, index) in visibleLineInfoList" :key="lineNumberStartIndex + index"
+          class="line-number" :style="{ height: lineInfo.height + 'px' }">
+          {{ lineInfo.lineNum > 0 ? lineInfo.lineNum : '' }}
+        </div>
         <div class="line-number-spacer" :style="{ height: lineNumberPaddingBottom + 'px' }" />
       </div>
       <textarea
@@ -271,18 +84,73 @@
         class="editor-textarea"
         :value="value"
         :spellcheck="spellcheckEnabled"
+        :aria-label="label || tr('卡牌文本', 'Card text')"
+        :maxlength="maxlength"
+        :placeholder="placeholder"
+        @pointerdown="closeSlash"
+        @blur="closeSlash"
+        @compositionstart="closeSlash"
+        @selectionchange="updateLastCursor"
+        @select="updateLastCursor"
+        @keyup="updateLastCursor"
         @input="handleInput"
         @scroll="syncScroll"
         @keydown="handleKeydown"
       />
     </div>
 
+    <n-popover v-if="slash && slashIcons.length" trigger="manual" :show="true"
+      :x="slashBounds.left" :y="slash.anchor.y" :placement="slash.anchor.placement"
+      :flip="false" :show-arrow="false" :animated="false"
+      :style="{ width: slashBounds.width + 'px',
+        boxSizing: 'border-box', padding: '10px', '--grid-height': slash.anchor.available + 'px' }">
+      <div class="slash-heading" @mousedown.prevent>
+        <strong>/{{ slash.query }}</strong>
+        <span>{{ slash.query ? tr('回车插入 · Esc 取消', 'Enter to insert · Esc to dismiss')
+          : tr('输入简码 · 空格保留 /', 'Type a code · Space keeps /') }}</span>
+      </div>
+      <TextIconGrid :icons="slashIcons" :active="highlight" @choose="chooseSlash" />
+    </n-popover>
+
+    <div v-if="!compact" class="editor-status">
+      <span>{{ tr('第 ' + activeLine + ' 行', 'Ln ' + activeLine) }}</span>
+      <span v-if="selectionCount">{{ tr('选中 ' + selectionCount, selectionCount + ' selected') }}</span>
+      <span>{{ characterCount }} {{ tr('字', 'chars') }}</span>
+      <button v-if="!isEnglishCard" type="button" class="check-toggle" :aria-expanded="showCheck"
+        @click="showCheck = !showCheck">{{ checkLabel }}</button>
+      <label v-else>{{ t('bodyRichTextEditor.spellcheck') }}
+        <n-switch v-model:value="spellcheckEnabled" size="small" :aria-label="t('bodyRichTextEditor.spellcheck')" />
+      </label>
+    </div>
+
+    <section v-if="showCheck && !isEnglishCard" class="term-check" :aria-label="checkLabel">
+      <div class="check-row">
+        <span role="status">{{ suggestions.length
+          ? tr('点击建议定位原文，空格显示为 ·', 'Select a suggestion to locate it. · marks a space.')
+          : tr('未发现关键词格式或职阶用词问题', 'No keyword format or class name issues found') }}</span>
+        <button v-if="suggestions.length > 1" type="button" :disabled="overLimit(suggestions)"
+          @click="correct(suggestions)">{{ tr('全部应用', 'Apply all') }}</button>
+        <button type="button" @click="showCheck = false">{{ tr('收起', 'Close') }}</button>
+      </div>
+      <div class="check-list">
+        <div class="check-row" v-for="item in suggestions" :key="item.start">
+          <button type="button" class="check-example" @click="locate(item)">
+            <span>{{ tr('第 ' + item.line + ' 行', 'Ln ' + item.line) }} · {{ checkReasons[item.kind] }}</span>
+            <span>{{ visibleSpaces(item.original) }} → {{ visibleSpaces(item.replacement) }}</span>
+          </button>
+          <button type="button" :disabled="overLimit([item])" @click="correct([item])">
+            {{ overLimit([item]) ? tr('超出字数', 'Too long') : tr('应用', 'Apply') }}
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- Flavor Config Modal -->
     <n-modal
       v-model:show="showFlavorModal"
       preset="dialog"
       :title="t('bodyRichTextEditor.flavorModal.title')"
-      style="width: 480px;"
+      style="width: min(480px, 94vw); max-height: 92dvh; overflow-y: auto;"
     >
       <n-form label-placement="left" label-width="120px">
         <n-form-item :label="t('bodyRichTextEditor.flavorModal.align')">
@@ -320,21 +188,23 @@
       v-model:show="showIblockModal"
       preset="dialog"
       :title="t('bodyRichTextEditor.iblockModal.title')"
-      style="width: 720px;"
+      style="width: min(720px, 94vw); max-height: 92dvh; overflow-y: auto;"
     >
       <n-form label-placement="left" label-width="120px">
         <n-form-item :label="t('bodyRichTextEditor.iblockModal.icon')">
           <div class="icon-grid icon-grid--selectable">
-            <div
-              v-for="icon in iblockIconGrid"
+            <button type="button"
+              v-for="icon in iconList"
               :key="icon.key"
               class="icon-grid-item"
+              :title="icon.label"
+              :aria-pressed="icon.value === iblockConfig.icon"
               :class="{ active: icon.value === iblockConfig.icon }"
               @click="iblockConfig.icon = icon.value"
             >
-              <span class="icon-emoji">{{ icon.emoji }}</span>
+              <span class="card-symbol" aria-hidden="true">{{ icon.token }}</span>
               <span class="icon-label">{{ icon.label }}</span>
-            </div>
+            </button>
           </div>
         </n-form-item>
         <n-form-item :label="t('bodyRichTextEditor.iblockModal.gap')">
@@ -359,7 +229,7 @@
       v-model:show="showColumnModal"
       preset="dialog"
       :title="t('bodyRichTextEditor.columnModal.title')"
-      style="width: 760px;"
+      style="width: min(760px, 94vw); max-height: 92dvh; overflow-y: auto;"
     >
       <n-form label-placement="left" label-width="120px">
         <n-form-item :label="t('bodyRichTextEditor.columnModal.gap')">
@@ -398,7 +268,7 @@
                 :min="1"
                 :max="99"
                 :precision="0"
-                style="width: 220px;"
+                style="width: min(220px, 100%);"
               >
                 <template #suffix>wt</template>
               </n-input-number>
@@ -428,7 +298,7 @@
       v-model:show="showSizeModal"
       preset="dialog"
       :title="t('bodyRichTextEditor.sizeModal.title')"
-      style="width: 320px;"
+      style="width: min(320px, 94vw); max-height: 92dvh; overflow-y: auto;"
     >
       <n-form label-placement="left" label-width="80px">
         <n-form-item :label="t('bodyRichTextEditor.sizeModal.value')">
@@ -453,24 +323,23 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { createCardTextChecker, applySuggestions, type TextSuggestion } from '@/utils/cardTextCheck';
+import { entries, loadGlossary } from '@/utils/useGlossary';
+import TextIconGrid from './TextIconGrid.vue';
+import { iconAnchor, iconCommand, iconMenuBounds, matchingIcons } from '@/utils/textIconMenu';
+import textIcons from '../config/textIcons.json';
 import {
-  TextOutline,
-  PricetagOutline,
-  PricetagsOutline,
-  ReorderFourOutline,
-  ChatbubbleEllipsesOutline,
-  RemoveOutline,
-  ResizeOutline,
-  PersonOutline,
-  CheckboxOutline,
-  SparklesOutline,
-  ChevronDownOutline,
-  GridOutline
+  PricetagOutline, ChatbubbleEllipsesOutline, SparklesOutline, ChevronDownOutline,
+  GridOutline, SearchOutline, AddOutline, OptionsOutline
 } from '@vicons/ionicons5';
 
 interface Props {
   value: string;
   cardLanguage?: string;
+  label?: string;
+  placeholder?: string;
+  compact?: boolean;
+  maxlength?: number;
 }
 
 interface Emits {
@@ -482,11 +351,21 @@ const props = withDefaults(defineProps<Props>(), {
 });
 const emit = defineEmits<Emits>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const tr = (zh: string, en: string) => locale.value === 'en' ? en : zh;
+const formatKeys = ['bold', 'italic', 'trait', 'center', 'right'] as const;
+const tip = (key: string) => t('bodyRichTextEditor.tooltip.' + key) +
+  (key === 'bold' ? ' (Ctrl+B)' : key === 'italic' ? ' (Ctrl+I)' : '');
+const numbered = ref(!props.compact);
+const activeLine = ref(1);
+const selectionCount = ref(0);
+const countChars = (text: string) => Array.from(text.replace(/[\uFE0E\uFE0F\r\n]/g, '')).length;
+const characterCount = computed(() => countChars(props.value || ''));
 
 // Refs
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const lineNumbersRef = ref<HTMLDivElement | null>(null);
+defineExpose({ focus: () => textareaRef.value?.focus() });
 
 // Constants
 const DEFAULT_FLAVOR_CONFIG = {
@@ -528,67 +407,6 @@ const createDefaultColumnConfig = (colCount = DEFAULT_COLUMN_COUNT): ColumnConfi
   colCount,
   columns: Array.from({ length: colCount }, () => createDefaultColumnItem())
 });
-
-interface IblockOption {
-  labelKey: string;
-  value: string;
-}
-
-const IBLOCK_ICON_OPTIONS_ZH: IblockOption[] = [
-  { labelKey: 'guardian', value: '守护者' },
-  { labelKey: 'seeker', value: '探求者' },
-  { labelKey: 'rogue', value: '流浪者' },
-  { labelKey: 'mystic', value: '潜修者' },
-  { labelKey: 'survivor', value: '生存者' },
-  { labelKey: 'investigator', value: '调查员' },
-  { labelKey: 'reaction', value: '反应' },
-  { labelKey: 'action', value: '启动' },
-  { labelKey: 'free', value: '免费' },
-  { labelKey: 'skull', value: '骷髅' },
-  { labelKey: 'cultist', value: '异教徒' },
-  { labelKey: 'tablet', value: '石板' },
-  { labelKey: 'elderThing', value: '古神' },
-  { labelKey: 'tentacle', value: '触手' },
-  { labelKey: 'elderSign', value: '旧印' },
-  { labelKey: 'brain', value: '脑' },
-  { labelKey: 'book', value: '书' },
-  { labelKey: 'fist', value: '拳' },
-  { labelKey: 'foot', value: '脚' },
-  { labelKey: 'wild', value: '?' },
-  { labelKey: 'unique', value: '独特' },
-  { labelKey: 'dot', value: 'bul' },
-  { labelKey: 'bless', value: '祝福' },
-  { labelKey: 'curse', value: '诅咒' },
-  { labelKey: 'frost', value: '雪花' }
-];
-
-const IBLOCK_ICON_OPTIONS_EN: IblockOption[] = [
-  { labelKey: 'guardian', value: 'gua' },
-  { labelKey: 'seeker', value: 'see' },
-  { labelKey: 'rogue', value: 'rog' },
-  { labelKey: 'mystic', value: 'mys' },
-  { labelKey: 'survivor', value: 'sur' },
-  { labelKey: 'investigator', value: 'per' },
-  { labelKey: 'reaction', value: 'rea' },
-  { labelKey: 'action', value: 'act' },
-  { labelKey: 'free', value: 'fre' },
-  { labelKey: 'skull', value: 'sku' },
-  { labelKey: 'cultist', value: 'cul' },
-  { labelKey: 'tablet', value: 'tab' },
-  { labelKey: 'elderThing', value: 'mon' },
-  { labelKey: 'tentacle', value: 'ten' },
-  { labelKey: 'elderSign', value: 'eld' },
-  { labelKey: 'brain', value: 'wil' },
-  { labelKey: 'book', value: 'int' },
-  { labelKey: 'fist', value: 'com' },
-  { labelKey: 'foot', value: 'agi' },
-  { labelKey: 'wild', value: 'wild' },
-  { labelKey: 'unique', value: 'uni' },
-  { labelKey: 'dot', value: 'bul' },
-  { labelKey: 'bless', value: 'ble' },
-  { labelKey: 'curse', value: 'cur' },
-  { labelKey: 'frost', value: 'frost' }
-];
 
 // State
 const showFlavorModal = ref(false);
@@ -671,7 +489,7 @@ const undo = () => {
   nextTick(() => {
     const textarea = textareaRef.value;
     if (textarea) {
-      textarea.focus();
+      textarea.focus({ preventScroll: true });
       // 恢复到操作前的光标位置
       textarea.selectionStart = currentState.cursorBeforeStart;
       textarea.selectionEnd = currentState.cursorBeforeEnd;
@@ -693,7 +511,7 @@ const redo = () => {
   nextTick(() => {
     const textarea = textareaRef.value;
     if (textarea) {
-      textarea.focus();
+      textarea.focus({ preventScroll: true });
       // 恢复到操作后的光标位置
       textarea.selectionStart = state.cursorAfterStart;
       textarea.selectionEnd = state.cursorAfterEnd;
@@ -728,11 +546,44 @@ const isEnglishCard = computed(() => {
   return !(lang === 'zh' || lang === 'zh-cht');
 });
 
+const showCheck = ref(false);
+const checker = computed(() => createCardTextChecker(entries.value, props.cardLanguage));
+const suggestions = computed(() => isEnglishCard.value ? [] : checker.value(props.value || ''));
+const checkLabel = computed(() => tr('术语检查', 'Terminology') +
+  (suggestions.value.length ? ' · ' + suggestions.value.length : ''));
+const checkReasons = computed(() => ({
+  heading: tr('关键词加粗，横线两侧留空', 'Bold keyword and spaced hyphen'),
+  macro: tr('标记已含横线和空格', 'Tag already includes separator'),
+  class: tr('职阶名称', 'Class name')
+}));
+const visibleSpaces = (text: string) => text.replace(/[ \t　]/g, '·');
+const overLimit = (items: TextSuggestion[]) => props.maxlength != null &&
+  props.value.length + items.reduce((n, item) => n + item.replacement.length - item.original.length, 0) > props.maxlength;
+
+function locate(item: TextSuggestion) {
+  const textarea = textareaRef.value;
+  if (!textarea) return;
+  textarea.focus();
+  textarea.setSelectionRange(item.start, item.end);
+  updateLastCursor();
+}
+
+function correct(items: TextSuggestion[]) {
+  const textarea = textareaRef.value;
+  if (!textarea || !items.length || overLimit(items) || textarea.value !== props.value) return;
+  const start = items[0].start;
+  const end = items[items.length - 1].end;
+  const updated = applySuggestions(props.value, items);
+  textarea.setSelectionRange(start, end);
+  insertText(updated.slice(start, updated.length - (props.value.length - end)));
+}
+
 const defaultIblockIcon = computed(() => 'bul');
 
 const keywordList = computed(() => {
   if (isEnglishCard.value) {
     return [
+      { value: 'Fast.', label: t('bodyRichTextEditor.keywordLabels.fast') },
       { value: '<pre>', label: t('bodyRichTextEditor.keywordLabels.pre') },
       { value: '<spa>', label: t('bodyRichTextEditor.keywordLabels.spa') },
       { value: '<for>', label: t('bodyRichTextEditor.keywordLabels.forced') },
@@ -744,6 +595,7 @@ const keywordList = computed(() => {
   }
 
   return [
+    { value: '快速。', label: t('bodyRichTextEditor.keywordLabels.fast') },
     { value: '<猎物>', label: t('bodyRichTextEditor.keywordLabels.pre') },
     { value: '<生成>', label: t('bodyRichTextEditor.keywordLabels.spa') },
     { value: '<强制>', label: t('bodyRichTextEditor.keywordLabels.forced') },
@@ -754,8 +606,46 @@ const keywordList = computed(() => {
   ];
 });
 
+const insertOptions = computed(() => [
+  'fullname', 'fullnameBack', 'hr', 'upg', ...(isEnglishCard.value ? ['nbsp'] : []), 'iblock'
+].map(key => ({ key, label: tip(key) })));
+const toolOptions = computed(() => [
+  ...['paragraph', 'fontSize', 'column'].map(key => ({ key, label: tip(key) })),
+  { key: 'plain', label: tr('清除选区格式', 'Clear selected formatting'), disabled: !selectionCount.value },
+  ...(props.compact ? [isEnglishCard.value
+    ? { key: 'spellcheck', label: (spellcheckEnabled.value ? '✓ ' : '') + t('bodyRichTextEditor.spellcheck') }
+    : { key: 'terms', label: checkLabel.value }] : []),
+  { key: 'numbers', label: numbered.value ? tr('隐藏行号', 'Hide line numbers') : tr('显示行号', 'Show line numbers') },
+  { key: 'sep', type: 'divider' as const },
+  { key: 'undo', label: tr('撤销', 'Undo') + '  Ctrl+Z', disabled: historyIndex.value <= 0 },
+  { key: 'redo', label: tr('重做', 'Redo') + '  Ctrl+Y', disabled: historyIndex.value >= history.value.length - 1 }
+]);
+function runAction(key: string) {
+  switch (key) {
+    case 'paragraph': return wrapWithParagraph();
+    case 'fontSize': showSizeModal.value = true; return;
+    case 'column': return openColumnModal();
+    case 'iblock': showIblockModal.value = true; return;
+    case 'undo': return undo();
+    case 'redo': return redo();
+    case 'plain': {
+      const { selectedText } = getSelection();
+      // Only unwrap paired formatting. Never remove icons, card references or layout blocks.
+      const plain = selectedText.replace(/<([iIpP]|center|right)>([\s\S]*?)<\/\1>/g, '$2')
+        .replace(/【([^【】]+)】|\{([^{}]+)\}/g, (_, bold, trait) => bold ?? trait);
+      if (plain !== selectedText) insertText(plain);
+      return;
+    }
+    case 'terms': showCheck.value = !showCheck.value; return;
+    case 'spellcheck': spellcheckEnabled.value = !spellcheckEnabled.value; return;
+    case 'numbers': numbered.value = !numbered.value; nextTick(syncScroll); return;
+    case 'fullnameBack': return insertText('<fullnameb>');
+    case 'fullname': case 'hr': case 'upg': case 'nbsp': return insertText('<' + key + '>');
+  }
+}
+
 const resolveIblockIcon = () => {
-  const options = iblockIconOptions.value;
+  const options = iconList.value;
   if (options.length === 0) return '';
 
   const matchedCurrent = options.find((option) => option.value === iblockConfig.value.icon);
@@ -765,33 +655,101 @@ const resolveIblockIcon = () => {
   return (matchedDefault || options[0]).value;
 };
 
-const iblockIconOptions = computed(() => {
-  const source = isEnglishCard.value ? IBLOCK_ICON_OPTIONS_EN : IBLOCK_ICON_OPTIONS_ZH;
-  return source.map((item) => ({
-    label: t(`bodyRichTextEditor.iconLabels.${item.labelKey}`),
-    value: item.value
-  }));
+// 保存原有字符，图标菜单与正文通过同一套字体展示卡面字形。
+const iconList = computed(() => textIcons.map(icon => ({
+  key: icon.key, zh: icon.zh, en: icon.en, shortcut: icon.shortcut,
+  token: icon.token,
+  label: t(`bodyRichTextEditor.iconLabels.${icon.key}`),
+  value: isEnglishCard.value ? icon.en : icon.zh
+})));
+
+const query = ref('');
+const iconSearch = ref<{focus: () => void} | null>(null);
+watch(showIconPopover, (open) => {
+  query.value = '';
+  if (open && window.matchMedia('(pointer: fine)').matches) nextTick(() => iconSearch.value?.focus());
+});
+const filteredIcons = computed(() => matchingIcons(iconList.value, query.value));
+
+type SlashState = NonNullable<ReturnType<typeof iconCommand>> & { anchor: ReturnType<typeof iconAnchor> };
+const slash = ref<SlashState | null>(null);
+const slashIcons = computed(() => slash.value ? matchingIcons(iconList.value, slash.value.query) : []);
+const slashBounds = computed(() => iconMenuBounds(slash.value?.anchor.x ?? 0, slashIcons.value.length, window.innerWidth));
+const highlight = ref(0);
+
+watch(() => Boolean(slash.value), (open, _, cleanup) => {
+  if (!open) return;
+  const reposition = (event: Event) => {
+    const field = textareaRef.value;
+    if (!slash.value || !field) return;
+    if (event.target instanceof Element && !event.target.contains(field)) return;
+    slash.value.anchor = iconAnchor(field);
+  };
+  window.addEventListener('scroll', reposition, true);
+  window.addEventListener('resize', reposition);
+  window.visualViewport?.addEventListener('resize', reposition);
+  cleanup(() => {
+    window.removeEventListener('scroll', reposition, true);
+    window.removeEventListener('resize', reposition);
+    window.visualViewport?.removeEventListener('resize', reposition);
+  });
 });
 
-const iblockIconGrid = computed(() => {
-  const source = isEnglishCard.value ? IBLOCK_ICON_OPTIONS_EN : IBLOCK_ICON_OPTIONS_ZH;
-  const valueMap = source.reduce<Record<string, string>>((acc, cur) => {
-    acc[cur.labelKey] = cur.value;
-    return acc;
-  }, {});
+function closeSlash() {
+  slash.value = null;
+}
 
-  return iconList.value
-    .filter((item) => valueMap[item.key])
-    .map((item) => ({
-      key: item.key,
-      label: item.label,
-      value: valueMap[item.key],
-      emoji: item.emoji
-    }));
-});
+function updateSlash(field: HTMLTextAreaElement, event: InputEvent) {
+  if (event.isComposing || field.selectionStart !== field.selectionEnd ||
+      !['insertText', 'deleteContentBackward'].includes(event.inputType)) return closeSlash();
+  const command = iconCommand(field.value, field.selectionStart, event.data, slash.value?.start);
+  if (!command) return closeSlash();
+  highlight.value = 0;
+  slash.value = { ...command, anchor: iconAnchor(field) };
+}
+
+function chooseSlash(token: string) {
+  const field = textareaRef.value;
+  const command = slash.value;
+  closeSlash();
+  if (!field || !command || field.value.slice(command.start, command.end) !== '/' + command.query) return;
+  field.setSelectionRange(command.start, command.end);
+  insertText(token);
+}
+
+function slashKeydown(e: KeyboardEvent) {
+  const command = slash.value;
+  if (!command) return false;
+  const count = slashIcons.value.length;
+  if (e.ctrlKey || e.metaKey || e.altKey || (e.shiftKey && e.key.length > 1 && e.key !== 'Shift')) {
+    closeSlash();
+    return false;
+  }
+  if (e.key === 'Escape' || (e.key === ' ' && !command.query)) {
+    closeSlash();
+  } else if (count && (e.key === 'Enter' || e.key === 'Tab')) {
+    chooseSlash(slashIcons.value[highlight.value].token);
+  } else if (count && e.key.startsWith('Arrow')) {
+    const columns = count <= 5 ? 1 : 5;
+    const steps: Record<string, number> = { ArrowDown: columns, ArrowUp: -columns, ArrowRight: 1, ArrowLeft: -1 };
+    highlight.value = (highlight.value + steps[e.key] + count) % count;
+  } else {
+    if (e.key !== 'Backspace' && e.key !== 'Shift' && !/^[a-z]$/i.test(e.key)) closeSlash();
+    return false;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  return true;
+}
+
+function insertFirstMatch(e: KeyboardEvent) {
+  if (e.isComposing || !filteredIcons.value.length) return;
+  e.preventDefault();
+  handleIconSelect(filteredIcons.value[0].token);
+}
 
 watch(
-  iblockIconOptions,
+  iconList,
   (options) => {
     if (options.length === 0) {
       iblockConfig.value.icon = DEFAULT_IBLOCK_CONFIG.icon;
@@ -868,6 +826,8 @@ watch(
   (newLang) => {
     const isEnglish = newLang?.toLowerCase().startsWith('en') || false;
     spellcheckEnabled.value = isEnglish;
+    showCheck.value = false;
+    if (!isEnglishCard.value) void loadGlossary();
   },
   { immediate: true }
 );
@@ -889,7 +849,7 @@ const getMeasureContext = (): CanvasRenderingContext2D | null => {
     measureContext = measureCanvas.getContext('2d');
     if (measureContext) {
       // Match the textarea font
-      measureContext.font = '14px "Fira Code", "Consolas", "Monaco", monospace';
+      measureContext.font = '14px "ArkhamTextIcons", "Fira Code", "Consolas", "Monaco", monospace';
     }
   }
   return measureContext;
@@ -913,6 +873,7 @@ interface LineInfo {
 }
 
 const lineInfoList = computed<LineInfo[]>(() => {
+  if (!numbered.value) return [];
   const lines = (props.value || '').split('\n');
   const result: LineInfo[] = [];
   const ctx = getMeasureContext();
@@ -1006,37 +967,6 @@ onUnmounted(() => {
   measureContext = null;
 });
 
-// Icon list with emoji for grid display
-const iconList = computed(() => {
-  return [
-    { key: 'unique', emoji: '🏅', label: t('bodyRichTextEditor.iconLabels.unique') },
-    { key: 'reaction', emoji: '⭕', label: t('bodyRichTextEditor.iconLabels.reaction') },
-    { key: 'action', emoji: '➡️', label: t('bodyRichTextEditor.iconLabels.action') },
-    { key: 'free', emoji: '⚡', label: t('bodyRichTextEditor.iconLabels.free') },
-    { key: 'skull', emoji: '💀', label: t('bodyRichTextEditor.iconLabels.skull') },
-    { key: 'cultist', emoji: '👤', label: t('bodyRichTextEditor.iconLabels.cultist') },
-    { key: 'tablet', emoji: '📜', label: t('bodyRichTextEditor.iconLabels.tablet') },
-    { key: 'elderThing', emoji: '👹', label: t('bodyRichTextEditor.iconLabels.elderThing') },
-    { key: 'tentacle', emoji: '🐙', label: t('bodyRichTextEditor.iconLabels.tentacle') },
-    { key: 'elderSign', emoji: '⭐', label: t('bodyRichTextEditor.iconLabels.elderSign') },
-    { key: 'fist', emoji: '👊', label: t('bodyRichTextEditor.iconLabels.fist') },
-    { key: 'book', emoji: '📚', label: t('bodyRichTextEditor.iconLabels.book') },
-    { key: 'foot', emoji: '🦶', label: t('bodyRichTextEditor.iconLabels.foot') },
-    { key: 'brain', emoji: '🧠', label: t('bodyRichTextEditor.iconLabels.brain') },
-    { key: 'wild', emoji: '❓', label: t('bodyRichTextEditor.iconLabels.wild') },
-    { key: 'dot', emoji: '🔵', label: t('bodyRichTextEditor.iconLabels.dot') },
-    { key: 'curse', emoji: '🌑', label: t('bodyRichTextEditor.iconLabels.curse') },
-    { key: 'bless', emoji: '🌟', label: t('bodyRichTextEditor.iconLabels.bless') },
-    { key: 'frost', emoji: '❄️', label: t('bodyRichTextEditor.iconLabels.frost') },
-    { key: 'investigator', emoji: '🕵️', label: t('bodyRichTextEditor.iconLabels.investigator') },
-    { key: 'rogue', emoji: '🚶', label: t('bodyRichTextEditor.iconLabels.rogue') },
-    { key: 'survivor', emoji: '🏕️', label: t('bodyRichTextEditor.iconLabels.survivor') },
-    { key: 'guardian', emoji: '🛡️', label: t('bodyRichTextEditor.iconLabels.guardian') },
-    { key: 'mystic', emoji: '🧘', label: t('bodyRichTextEditor.iconLabels.mystic') },
-    { key: 'seeker', emoji: '🔍', label: t('bodyRichTextEditor.iconLabels.seeker') }
-  ];
-});
-
 // Track last cursor position for handleInput
 let lastCursorStart = 0;
 let lastCursorEnd = 0;
@@ -1046,12 +976,24 @@ const updateLastCursor = () => {
   if (textareaRef.value) {
     lastCursorStart = textareaRef.value.selectionStart;
     lastCursorEnd = textareaRef.value.selectionEnd;
+    if (slash.value && (lastCursorStart !== slash.value.end || lastCursorStart !== lastCursorEnd)) closeSlash();
+    const text = textareaRef.value.value;
+    activeLine.value = text.slice(0, lastCursorStart).split('\n').length;
+    selectionCount.value = countChars(text.slice(lastCursorStart, lastCursorEnd));
   }
 };
 
 // Handlers
 const handleInput = (e: Event) => {
   const target = e.target as HTMLTextAreaElement;
+  const input = e as InputEvent;
+  // Soft keyboards may insert a space without sending a usable keydown.
+  if (slash.value?.query === '' && input.data === ' ' && target.selectionStart === slash.value.end + 1) {
+    target.setRangeText('', slash.value.end, target.selectionStart, 'end');
+    closeSlash();
+  } else {
+    updateSlash(target, input);
+  }
   const newValue = target.value;
   const cursorAfter = target.selectionStart;
 
@@ -1080,37 +1022,54 @@ const handleKeydown = (e: KeyboardEvent) => {
   // Update last cursor position before any key action
   updateLastCursor();
 
+  if (e.isComposing || e.keyCode === 229) return;
+  if (slashKeydown(e)) return;
+  const key = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (key === 'b' || key === 'i')) {
+    e.preventDefault();
+    insertTag(key === 'b' ? 'bold' : 'italic');
+    return;
+  }
+
   // Handle Ctrl+Z for undo
-  if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+  if ((e.ctrlKey || e.metaKey) && key === 'z' && !e.shiftKey) {
     e.preventDefault();
     undo();
     return;
   }
 
   // Handle Ctrl+Y or Ctrl+Shift+Z for redo
-  if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+  if ((e.ctrlKey || e.metaKey) && (key === 'y' || (key === 'z' && e.shiftKey))) {
     e.preventDefault();
     redo();
     return;
   }
 
-  // Handle Tab key for indentation
-  if (e.key === 'Tab') {
-    e.preventDefault();
+  if (key === 'tab' && !props.compact && !e.ctrlKey && !e.metaKey && !e.altKey) {
     const textarea = textareaRef.value;
     if (!textarea) return;
-
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
-    const value = props.value;
-
-    const newValue = value.substring(0, start) + '  ' + value.substring(end);
-    const newCursorPos = start + 2;
+    const { selectionStart: start, selectionEnd: end, value } = textarea;
+    if (!e.shiftKey && start === end) {
+      e.preventDefault();
+      insertText('  ');
+      return;
+    }
+    // Keep all selected lines intact. Allow reverse focus when no outdent is possible.
+    const first = value.slice(0, start).lastIndexOf('\n') + 1;
+    const last = end > start && value[end - 1] === '\n' ? end - 1 : end;
+    const lineEnd = value.indexOf('\n', last);
+    const stop = lineEnd < 0 ? value.length : lineEnd;
+    const lines = value.slice(first, stop).split('\n');
+    const adjusted = lines.map(line => e.shiftKey ? line.replace(/^(?: {1,2}|\t)/, '') : '  ' + line);
+    const newValue = value.slice(0, first) + adjusted.join('\n') + value.slice(stop);
+    if (newValue === value) return;
+    e.preventDefault();
+    const newStart = Math.max(first, start + adjusted[0].length - lines[0].length);
+    const newEnd = Math.max(newStart, end + newValue.length - value.length);
     emit('update:value', newValue);
-
     nextTick(() => {
-      textarea.selectionStart = textarea.selectionEnd = newCursorPos;
-      pushHistory(newValue, start, end, newCursorPos, newCursorPos);
+      textarea.setSelectionRange(newStart, newEnd);
+      pushHistory(newValue, start, end, newStart, newEnd);
     });
   }
 };
@@ -1149,7 +1108,7 @@ const insertAtCursor = (before: string, after: string, moveInsideIfNoSelection =
   emit('update:value', newValue);
 
   nextTick(() => {
-    textarea.focus();
+    textarea.focus({ preventScroll: true });
     textarea.selectionStart = textarea.selectionEnd = newCursorPos;
     // 记录操作前光标(start, end)和操作后光标(newCursorPos)
     pushHistory(newValue, start, end, newCursorPos, newCursorPos);
@@ -1168,7 +1127,7 @@ const insertText = (text: string) => {
   emit('update:value', newValue);
 
   nextTick(() => {
-    textarea.focus();
+    textarea.focus({ preventScroll: true });
     textarea.selectionStart = textarea.selectionEnd = newCursorPos;
     // 记录操作前光标(start, end)和操作后光标(newCursorPos)
     pushHistory(newValue, start, end, newCursorPos, newCursorPos);
@@ -1278,7 +1237,7 @@ const insertColumnLayout = () => {
   emit('update:value', newValue);
 
   nextTick(() => {
-    textarea.focus();
+    textarea.focus({ preventScroll: true });
     textarea.selectionStart = textarea.selectionEnd = newCursorPos;
     pushHistory(newValue, start, end, newCursorPos, newCursorPos);
   });
@@ -1287,8 +1246,8 @@ const insertColumnLayout = () => {
   resetColumnConfig();
 };
 
-const handleIconSelect = (emoji: string) => {
-  insertText(emoji);
+const handleIconSelect = (token: string) => {
+  insertText(token);
   showIconPopover.value = false;
 };
 
@@ -1300,42 +1259,131 @@ const handleKeywordSelect = (value: string) => {
 
 <style scoped>
 .body-rich-text-editor {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   width: 100%;
-  border: 1px solid var(--n-border-color);
-  border-radius: 4px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
   overflow: hidden;
-  background: var(--n-color);
+  background: var(--bg-2);
 }
-
-.editor-toolbar {
+.body-rich-text-editor:focus-within { border-color: var(--blue); }
+.editor-toolbar, .toolbar-group, .editor-status, .editor-status label, .tool {
   display: flex;
   align-items: center;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--n-border-color);
-  background: rgba(128, 128, 128, 0.05);
+}
+.editor-toolbar {
+  padding: 5px 7px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-3);
   flex-wrap: wrap;
   gap: 4px;
 }
-
-.toolbar-group {
-  display: flex;
-  align-items: center;
+.toolbar-group { gap: 1px; flex-shrink: 0; }
+.toolbar-group + .toolbar-group { border-left: 1px solid var(--line); padding-left: 5px; }
+.tool {
+  color: var(--fg-2);
+  min-width: 29px;
+  height: 29px;
+  justify-content: center;
+  background: none;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  padding: 0 5px;
+  font: inherit;
+  font-size: 17px;
+}
+.tool:hover, .tool:focus-visible, .tool[aria-expanded="true"] {
+  color: var(--blue);
+  background: var(--blue-bg);
+}
+.tool strong { font: 750 16px/1 Arial, sans-serif; }
+.tool em { font: italic 700 18px/1 Georgia, serif; }
+.tool.menu { font-size: 13px; white-space: nowrap; gap: 4px; }
+.menu .n-icon { font-size: 16px; }
+.menu .caret { font-size: 11px; }
+.editor-status {
+  gap: 12px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-3);
+  color: var(--fg-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  flex-wrap: wrap;
+}
+.check-toggle, .term-check button {
+  color: var(--blue);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  padding: 2px 0;
+  white-space: nowrap;
+}
+.check-toggle { margin-left: auto; }
+.check-toggle:hover, .term-check button:hover { text-decoration: underline; }
+.term-check { padding: 6px 10px; font-size: 12px; color: var(--fg-2); border-top: 1px solid var(--line); }
+.term-check button:disabled { color: var(--fg-3); cursor: default; text-decoration: none; }
+.check-list { max-height: min(172px, 30dvh); overflow: auto; }
+.check-row { display: flex; align-items: center; gap: 10px; }
+.check-row > :first-child { flex: 1; min-width: 0; }
+.check-list .check-row { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.term-check .check-example { text-align: left; display: flex; flex-wrap: wrap; gap: 2px 12px; white-space: normal; overflow-wrap: anywhere; }
+.check-example span:first-child { color: var(--fg-2); }
+.editor-status label { gap: 8px; margin-left: auto; }
+@container (max-width: 555px) {
+  .menu .caret { display: none; }
+}
+@container (max-width: 498px) {
+  .actions .menu span { display: none; }
+}
+@container (max-width: 370px) {
+  .menu span { display: none; }
+}
+@container (max-width: 440px) {
+  .editor-toolbar { gap: 4px 2px; }
+  .toolbar-group + .toolbar-group { padding-left: 2px; }
+  .tool { min-width: 26px; padding: 0 3px; }
+}
+@container (max-width: 308px) {
+  .toolbar-group:first-child { width: 100%; }
+  .toolbar-group { gap: 5px; }
+  .tool { min-height: 32px; }
+  .toolbar-group:nth-child(2) { border-left: none; padding-left: 0; }
+  .editor-status { gap: 5px; }
 }
 
+/* Short fields keep the same commands without repeating the full status bar. */
+.compact .editor-toolbar { padding: 3px 5px; gap: 3px; }
+.compact .tool { min-width: 26px; height: 26px; padding-inline: 4px; }
+.compact-count { margin-left: auto; font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; }
+.compact .editor-container { --body-min-height: 62px; }
+@supports (field-sizing: content) {
+  .compact .editor-container { height: auto; max-height: min(210px, 48dvh); }
+  .compact .editor-textarea { field-sizing: content; }
+}
+@container (max-width: 540px) { .compact-count { display: none; } }
+@container (max-width: 210px) { .toolbar-group { flex-wrap: wrap; flex-shrink: 1; } }
+.editor-textarea::placeholder { color: var(--fg-3); }
 .editor-container {
   display: flex;
-  min-height: 200px;
-  max-height: 400px;
+  min-height: var(--body-min-height, 140px);
+  height: var(--body-min-height, 140px);
+  max-height: 65dvh;
+  resize: vertical;
+  overflow: hidden;
   position: relative;
 }
 
 .line-numbers {
-  min-width: 40px;
+  min-width: 32px;
   padding: 8px 4px;
-  background: rgba(128, 128, 128, 0.08);
-  border-right: 1px solid var(--n-border-color);
+  background: var(--bg-3);
+  border-right: 1px solid var(--line);
   text-align: right;
   user-select: none;
   overflow: hidden;
@@ -1345,7 +1393,8 @@ const handleKeywordSelect = (value: string) => {
 }
 
 .line-number {
-  color: rgba(128, 128, 128, 0.6);
+  color: var(--fg-3);
+  font-size: 12px;
   padding-right: 8px;
   display: flex;
   align-items: center;
@@ -1359,26 +1408,22 @@ const handleKeywordSelect = (value: string) => {
 }
 
 .editor-textarea {
+  min-width: 0;
   flex: 1;
   padding: 8px 12px;
   border: none;
   outline: none;
   resize: none;
-  font-family: 'Fira Code', 'Consolas', 'Monaco', monospace;
+  font-family: 'ArkhamTextIcons', 'Fira Code', 'Consolas', 'Monaco', monospace;
   font-size: 14px;
   line-height: 1.6;
   background: transparent;
-  color: var(--n-text-color);
+  color: var(--fg);
   overflow-y: auto;
 }
 
 .editor-textarea:focus {
   outline: none;
-}
-
-/* Dark mode adjustments */
-:deep(.n-button) {
-  min-width: 32px;
 }
 
 .align-icon {
@@ -1431,22 +1476,27 @@ const handleKeywordSelect = (value: string) => {
 
 .column-config-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
 }
 
-:deep(.n-divider--vertical) {
-  height: 24px;
-  margin: 0 8px;
+.slash-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--fg-2);
+  font-size: 12px;
 }
+.slash-heading strong { color: var(--blue); font-family: monospace; }
 
 /* Icon grid styles */
 .icon-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
   gap: 4px;
-  max-height: 320px;
+  max-height: min(354px, 45dvh);
   overflow-y: auto;
 }
 
@@ -1455,30 +1505,35 @@ const handleKeywordSelect = (value: string) => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 8px 4px;
-  border-radius: 4px;
+  padding: 5px 2px;
+  min-width: 0;
+  background: transparent;
+  color: var(--fg);
+  border-radius: var(--r);
   cursor: pointer;
   transition: background-color 0.2s;
   min-height: 52px;
   border: 1px solid transparent;
 }
 
-.icon-grid-item:hover {
-  background-color: rgba(128, 128, 128, 0.15);
+.icon-grid-item:hover,
+.icon-grid-item:focus-visible,
+.icon-grid-item.active {
+  background-color: var(--blue-bg);
+  color: var(--blue);
 }
 
-.icon-emoji {
-  font-size: 20px;
-  line-height: 1.2;
-  margin-bottom: 2px;
+.card-symbol {
+  font: 22px/1.25 'ArkhamTextIcons';
+  margin-bottom: 4px;
 }
 
 .icon-label {
-  font-size: 11px;
-  color: rgba(128, 128, 128, 0.8);
+  font-size: 12px;
+  color: var(--fg-2);
   text-align: center;
   line-height: 1.2;
-  max-width: 60px;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1492,41 +1547,40 @@ const handleKeywordSelect = (value: string) => {
 }
 
 .icon-grid--selectable .icon-grid-item.active {
-  border-color: var(--n-primary-color);
-  background-color: rgba(24, 160, 88, 0.08);
+  border-color: var(--blue);
 }
 
 .keyword-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 240px;
+  max-height: min(316px, 48dvh);
   overflow-y: auto;
 }
 
 .keyword-item {
+  font: inherit;
+  border: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 6px 8px;
-  border-radius: 4px;
+  background: transparent;
+  color: var(--fg);
+  border-radius: var(--r);
   cursor: pointer;
   transition: background-color 0.2s;
 }
 
-.keyword-item:hover {
-  background-color: rgba(128, 128, 128, 0.15);
+.keyword-item:hover, .keyword-item:focus-visible {
+  color: var(--blue);
+  background-color: var(--blue-bg);
 }
 
 .keyword-tag {
   font-family: 'Fira Code', 'Consolas', 'Monaco', monospace;
   font-size: 13px;
-  color: var(--n-text-color);
+  color: var(--fg);
 }
 
-.keyword-label {
-  font-size: 12px;
-  color: rgba(128, 128, 128, 0.8);
-  margin-left: 12px;
-}
 </style>

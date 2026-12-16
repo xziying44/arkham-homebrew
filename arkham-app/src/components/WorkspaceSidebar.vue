@@ -1,360 +1,135 @@
 <template>
-  <!-- 桌面端侧边栏 -->
-  <div v-if="!isMobile" class="workspace-sidebar" :class="{ 'collapsed': collapsed }">
-    <div class="sidebar-header">
-      <div class="logo" v-if="!collapsed">{{ t('workspace.sidebar.title') }}</div>
-      <button class="collapse-btn" @click="toggleCollapse">
-        <svg :style="{ transform: collapsed ? 'rotate(0deg)' : 'rotate(180deg)' }"
-             width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/>
-        </svg>
-      </button>
+  <aside class="workspace-sidebar" :class="{ collapsed, docked: filesOpen }"
+    :style="{ '--dock-width': dockWidth + 'px' }">
+    <div class="sidebar-header studio-rail">
+      <span class="studio-mark" aria-hidden="true"></span>
+      <strong>{{ t('home.brand') }}<small>Arkham Horror</small></strong>
     </div>
-
-    <nav class="sidebar-nav">
-      <div
-        v-for="item in navItems"
-        :key="item.key"
-        class="nav-item"
-        :class="{ 'active': activeItem === item.key }"
-        @click="selectItem(item.key)"
-      >
-        <div class="nav-icon" v-html="item.icon"></div>
-        <span v-if="!collapsed" class="nav-label">{{ item.label }}</span>
-      </div>
+    <button class="collapse-btn studio-rail" :aria-expanded="!collapsed" :title="t(collapsed ? 'home.expand' : 'home.collapse')"
+      @click="collapsed = !collapsed">
+      <n-icon :component="collapsed ? ChevronForwardOutline : ChevronBackOutline" />
+    </button>
+    <nav class="studio-rail" :aria-label="t('workspace.sidebar.title')">
+      <button v-for="item in items" :key="item.key" class="nav-item"
+        :title="item.label" :aria-label="item.label" :aria-current="activeItem === item.key ? 'page' : undefined"
+        @click="emit('item-select', item.key)">
+        <n-icon size="19" :component="item.icon" />
+        <span>{{ item.label }}</span>
+      </button>
     </nav>
-
-    <div class="sidebar-footer" v-if="!collapsed">
-      <button class="back-btn" @click="goBack">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/>
-        </svg>
-        {{ t('workspace.sidebar.backToHome') }}
+    <div id="workspace-file-dock" v-show="filesOpen && !collapsed"></div>
+    <ResizeSplitter v-if="filesOpen && !collapsed" class="dock-resize"
+      :title="t('workspaceMain.fileTree.adjustWidth')" :size="dockWidth" :min="240" :max="maxWidth"
+      @resize="preferredWidth = $event" @reset="preferredWidth = 0" />
+    <footer class="studio-rail">
+      <button class="nav-item home" :title="t('workspace.sidebar.backToHome')" @click="emit('go-back')">
+        <n-icon size="19" :component="HomeOutline" />
+        <span>{{ t('workspace.sidebar.backToHome') }}</span>
       </button>
-    </div>
-  </div>
-
-  <!-- 手机端底部导航 -->
-  <div v-else class="mobile-bottom-nav">
-    <button
-      class="mobile-nav-btn"
-      :class="{ 'active': activeItem === 'workspace' }"
-      @click="selectItem('workspace')"
-    >
-      <div class="mobile-nav-icon">🏠</div>
-      <span class="mobile-nav-label">{{ t('workspace.sidebar.navItems.workspace') }}</span>
-    </button>
-    <button
-      class="mobile-nav-btn"
-      :class="{ 'active': activeItem === 'settings' }"
-      @click="selectItem('settings')"
-    >
-      <div class="mobile-nav-icon">⚙️</div>
-      <span class="mobile-nav-label">{{ t('workspace.sidebar.navItems.settings') }}</span>
-    </button>
-    <button
-      class="mobile-nav-btn"
-      :class="{ 'active': activeItem === 'language-config' }"
-      @click="selectItem('language-config')"
-    >
-      <div class="mobile-nav-icon">🌐</div>
-      <span class="mobile-nav-label">{{ t('workspace.sidebar.navItems.languageConfig') }}</span>
-    </button>
-    <button
-      class="mobile-nav-btn"
-      :class="{ 'active': activeItem === 'about' }"
-      @click="selectItem('about')"
-    >
-      <div class="mobile-nav-icon">ℹ️</div>
-      <span class="mobile-nav-label">{{ t('workspace.sidebar.navItems.about') }}</span>
-    </button>
-    <button
-      class="mobile-nav-btn mobile-back-btn"
-      @click="goBack"
-    >
-      <div class="mobile-nav-icon">🏠</div>
-      <span class="mobile-nav-label">{{ t('workspace.sidebar.backToHome') }}</span>
-    </button>
-  </div>
+    </footer>
+  </aside>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { useI18n } from 'vue-i18n'
+import {
+  AlbumsOutline, CubeOutline, LanguageOutline, SettingsOutline, InformationCircleOutline,
+  ChevronForwardOutline, ChevronBackOutline, HomeOutline
+} from '@vicons/ionicons5'
 
-const props = defineProps<{
-  activeItem: string;
-}>();
+import ResizeSplitter from './ResizeSplitter.vue'
 
-const emit = defineEmits<{
-  'item-select': [key: string];
-  'go-back': [];
-}>();
-
-const { t } = useI18n();
-const collapsed = ref(true);
-
-// 手机端检测
-const windowWidth = ref(window.innerWidth);
-const isMobile = computed(() => windowWidth.value <= 768);
-
-// 窗口大小监听
-const handleResize = () => {
-  windowWidth.value = window.innerWidth;
-};
-
-const navItems = computed(() => [
-  {
-    key: 'workspace',
-    label: t('workspace.sidebar.navItems.workspace'),
-    icon: '🏠'
-  },
-  {
-    key: 'content-package',
-    label: t('workspace.sidebar.navItems.contentPackage'),
-    icon: '📦'
-  },
-  {
-    key: 'language-config',
-    label: t('workspace.sidebar.navItems.languageConfig'),
-    icon: '🌐'
-  },
-  {
-    key: 'settings',
-    label: t('workspace.sidebar.navItems.settings'),
-    icon: '⚙️'
-  },
-  {
-    key: 'about',
-    label: t('workspace.sidebar.navItems.about'),
-    icon: 'ℹ️'
-  }
-]);
-
-const toggleCollapse = () => {
-  collapsed.value = !collapsed.value;
-};
-
-const selectItem = (key: string) => {
-  emit('item-select', key);
-};
-
-const goBack = () => {
-  emit('go-back');
-};
-
-// 生命周期钩子
-onMounted(() => {
-  window.addEventListener('resize', handleResize, { passive: true });
-});
-
-onUnmounted(() => {
-  window.removeEventListener('resize', handleResize);
-});
+defineProps<{ activeItem: string; filesOpen: boolean }>()
+const collapsed = defineModel<boolean>('collapsed', { required: true })
+const emit = defineEmits<{ 'item-select': [key: string]; 'go-back': [] }>()
+const { t } = useI18n()
+const widthKey = 'arkham-app-dock-width'
+const preferredWidth = ref(Number(localStorage.getItem(widthKey)) || 0)
+watch(preferredWidth, value => localStorage.setItem(widthKey, String(value)))
+const viewport = ref(window.innerWidth)
+function onResize() { viewport.value = window.innerWidth }
+onMounted(() => window.addEventListener('resize', onResize))
+onUnmounted(() => window.removeEventListener('resize', onResize))
+const maxWidth = computed(() => Math.max(240, Math.min(480, Math.floor(viewport.value * .32))))
+const dockWidth = computed(() => Math.min(maxWidth.value, Math.max(240,
+  preferredWidth.value || Math.min(320, Math.round(viewport.value * .19)))))
+const items = computed(() => [
+  { key: 'workspace', label: t('workspace.sidebar.navItems.workspace'), icon: AlbumsOutline },
+  { key: 'content-package', label: t('workspace.sidebar.navItems.contentPackage'), icon: CubeOutline },
+  { key: 'language-config', label: t('workspace.sidebar.navItems.languageConfig'), icon: LanguageOutline },
+  { key: 'settings', label: t('workspace.sidebar.navItems.settings'), icon: SettingsOutline },
+  { key: 'about', label: t('workspace.sidebar.navItems.about'), icon: InformationCircleOutline }
+])
 </script>
 
 <style scoped>
-/* 样式保持不变，这里省略... */
 .workspace-sidebar {
-  width: 220px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
+  display: flex; flex-direction: column; position: relative; flex: 0 0 var(--rail-w);
+  background: var(--bg-2); min-width: 0; min-height: 0; box-sizing: border-box; border-right: 1px solid var(--line);
+}
+.sidebar-header, nav, footer { background: var(--rail-bg); }
+nav { border-bottom: 1px solid var(--line); }
+footer {
+  box-sizing: border-box;
+  height: var(--pane-footer-h);
+  flex: none;
   display: flex;
   flex-direction: column;
-  transition: width 0.3s ease;
-  position: relative;
-  box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
+  justify-content: center;
+  border-top: 1px solid var(--line);
 }
-
-.workspace-sidebar.collapsed {
-  width: 60px;
+#workspace-file-dock { flex: 1; min-height: 0; overflow: hidden; }
+.dock-resize { position: absolute; top: var(--topbar-h); bottom: 0; right: -3px; z-index: 4; }
+@media (min-width: 769px) {
+  .docked:not(.collapsed) { flex-basis: var(--dock-width); }
+  .docked:not(.collapsed) nav { flex: none; padding: 8px 10px; }
+  .docked:not(.collapsed) .nav-item { min-height: 32px; padding: 5px 10px; margin-bottom: 1px; }
+  .docked:not(.collapsed) .home { margin: 0 10px; }
+  .docked:not(.collapsed) .nav-item:nth-child(4) { margin-top: 9px; }
+  .docked:not(.collapsed) .nav-item:nth-child(4)::before { inset-block-start: -5px; }
 }
+@media (min-width: 769px) and (max-height: 760px) {
+  .docked:not(.collapsed) nav { display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 10px; }
+  .docked:not(.collapsed) nav .nav-item:nth-child(4),
+  .docked:not(.collapsed) nav .nav-item { justify-content: center; margin: 0; padding: 0; }
+  .docked:not(.collapsed) nav span, .docked:not(.collapsed) nav .nav-item::before { display: none; }
 
+}
 .sidebar-header {
-  padding: 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex; align-items: center; gap: 10px; padding: 0 16px;
+  flex: 0 0 var(--topbar-h); box-sizing: border-box; border-bottom: 1px solid var(--line);
+  font-size: 16px;
 }
-
-.logo {
-  font-size: 1.1rem;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-}
-
+.sidebar-header strong { line-height:1.25; }
+.sidebar-header small { display:block; font-size:12px; font-weight:500; color:var(--rail-accent); letter-spacing:.04em; margin-top:3px; }
 .collapse-btn {
-  background: none;
-  border: none;
-  color: white;
-  cursor: pointer;
-  padding: 0.25rem;
-  border-radius: 4px;
-  transition: all 0.2s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: absolute; top: calc(var(--topbar-h) + (var(--pane-header-h) - 22px) / 2); right: -11px; z-index: 5;
+  background: var(--bg-2); border: 1px solid var(--line-2); color: var(--fg-2);
+  border-radius: 50%; width: 22px; height: 22px; display: grid; place-items: center;
 }
-
-.collapse-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.collapse-btn svg {
-  transition: transform 0.3s ease;
-}
-
-.sidebar-nav {
-  flex: 1;
-  padding: 1rem 0;
-}
-
+nav { flex: 1; overflow: auto; padding: 14px 10px; }
 .nav-item {
-  display: flex;
-  align-items: center;
-  padding: 0.75rem 1rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  position: relative;
-  overflow: hidden;
+  display: flex; align-items: center; gap: 12px; text-align: left; width: 100%;
+  min-height: 38px; padding: 8px 12px; margin-bottom: 4px; border-radius: var(--r); color: var(--fg-2);
 }
-
-.nav-item:hover {
-  background: rgba(255, 255, 255, 0.1);
+.home { margin: 0 10px; width: auto; }
+.nav-item:hover, .collapse-btn:hover { background: var(--bg-3); color: var(--blue); }
+.nav-item[aria-current] { color: var(--blue); background: var(--blue-bg); font-weight: 600; }
+@media (min-width: 769px) {
+  .nav-item:nth-child(4) { margin-top:16px; position:relative; }
+  .nav-item:nth-child(4)::before { content:""; position:absolute; inset:-9px 8px auto; border-top:1px solid var(--line); }
+  .collapsed { flex-basis: var(--rail-mini); }
+  .collapsed .sidebar-header { padding: 0; justify-content: center; }
+  .collapsed strong, .collapsed button span { display: none; }
+  .collapsed .nav-item { justify-content: center; }
 }
-
-.nav-item.active {
-  background: rgba(255, 255, 255, 0.2);
-  box-shadow: inset 3px 0 0 #ffffff;
-}
-
-.nav-icon {
-  font-size: 1.25rem;
-  width: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: 0.75rem;
-}
-
-.collapsed .nav-icon {
-  margin-right: 0;
-}
-
-.nav-label {
-  font-size: 0.9rem;
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  opacity: 1;
-  transition: opacity 0.3s ease;
-}
-
-.collapsed .nav-label {
-  opacity: 0;
-}
-
-.sidebar-footer {
-  padding: 1rem;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.back-btn {
-  width: 100%;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: white;
-  padding: 0.5rem;
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  font-size: 0.9rem;
-  transition: all 0.2s ease;
-}
-
-.back-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-/* ============================================= */
-/* 手机端底部导航 */
-/* ============================================= */
-.mobile-bottom-nav {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 70px;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(20px);
-  border-top: 1px solid rgba(0, 0, 0, 0.1);
-  display: flex;
-  align-items: center;
-  justify-content: space-around;
-  padding: 0 10px;
-  z-index: 1000;
-  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
-}
-
-.mobile-nav-btn {
-  background: none;
-  border: none;
-  color: #64748b;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  flex: 1;
-  min-width: 0;
-}
-
-.mobile-nav-btn:hover {
-  background: rgba(102, 126, 234, 0.1);
-  color: #667eea;
-}
-
-.mobile-nav-btn.active {
-  background: rgba(102, 126, 234, 0.15);
-  color: #667eea;
-}
-
-.mobile-nav-icon {
-  font-size: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.mobile-nav-label {
-  font-size: 11px;
-  font-weight: 500;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-.mobile-back-btn {
-  color: #ef4444;
-}
-
-.mobile-back-btn:hover {
-  background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
-}
-
-.mobile-back-btn.active {
-  background: rgba(239, 68, 68, 0.15);
-  color: #ef4444;
+@media (max-width: 768px) {
+  .workspace-sidebar { order: 1; flex: none; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  #workspace-file-dock, .dock-resize, footer, .sidebar-header, .collapse-btn { display: none; }
+  nav { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); padding: 4px; }
+  .nav-item { flex-direction: column; padding: 6px 0; margin: 0; gap: 4px; font-size: 11px; }
+  .nav-item[aria-current] { box-shadow: inset 0 2px var(--rail-accent); }
+  .nav-item span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; max-width: 100%; }
 }
 </style>

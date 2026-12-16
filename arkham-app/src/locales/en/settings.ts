@@ -42,7 +42,7 @@ export default {
       selectDirectory: 'Please select directory',
       footerIcon: 'Footer Icon',
       selectImage: 'Please select image',
-      footerIconDesc: 'Select a PNG image from root directory as footer icon',
+      footerIconDesc: 'Select a PNG or SVG image from root directory as footer icon',
       copyright: 'Footer Copyright',
       relativePath: 'Relative path: {path}'
     },

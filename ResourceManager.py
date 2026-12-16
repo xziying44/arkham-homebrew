@@ -21,6 +21,7 @@ from bin.config_directory_manager import config_dir_manager
 FONT_CACHE_LIMIT = 30
 TEXT_BOX_CACHE_LIMIT = 500_000
 TEXT_BOX_CACHE_FILE = "text_box_cache.json"
+TEXT_BOX_CACHE_VERSION = 2  # v1 mixed regular and italic faces of the same family.
 TEXT_BOX_CACHE_FLUSH_THRESHOLD = 2000
 TEXT_BOX_CACHE_FLUSH_INTERVAL = 60.0
 
@@ -954,6 +955,8 @@ class FontManager:
                 return
             with open(self._text_box_cache_file, 'r', encoding='utf-8') as f:
                 data = json.load(f)
+            if data.get("v") != TEXT_BOX_CACHE_VERSION:
+                return
             records = data.get("m", {})
             if not isinstance(records, dict):
                 return
@@ -983,7 +986,7 @@ class FontManager:
             cache_data = snapshot if snapshot is not None else self._text_box_cache
             os.makedirs(os.path.dirname(self._text_box_cache_file), exist_ok=True)
             data = {
-                "v": 1,
+                "v": TEXT_BOX_CACHE_VERSION,
                 "m": {k: [v[0], v[1], v[2], v[3], v[4]] for k, v in cache_data.items()}
             }
             with open(self._text_box_cache_file, 'w', encoding='utf-8') as f:
@@ -1037,7 +1040,12 @@ class FontManager:
         if font is None or text is None:
             return 0, 0
 
-        resolved_font_name = font_name or (font.getname()[0] if hasattr(font, "getname") else "")
+        # simfang.ttf and simfang-Italic.ttf both report "FangSong". Even
+        # numeric runs and half-width parentheses have different advances.
+        family, style = font.getname() if hasattr(font, "getname") else ("", "")
+        path = getattr(font, "path", None)
+        file = os.path.basename(path) if isinstance(path, (str, os.PathLike)) else ""
+        resolved_font_name = f"{font_name or family}|{style}|{file}|{getattr(font, 'index', 0)}"
         font_size = getattr(font, "size", 0)
         key_hash = self._build_text_box_key(resolved_font_name, font_size, text)
 

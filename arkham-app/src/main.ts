@@ -1,5 +1,9 @@
 import { createApp } from 'vue'
 import './style.css'
+// 设计令牌（参考 mc-i10n 的令牌体系：字号/间距/圆角/控件高度/双主题调色板）
+import './styles/palette.css'
+import './styles/tokens.css'
+import './styles/portal.css'
 import App from './App.vue'
 // 通用字体
 import 'vfonts/Lato.css'

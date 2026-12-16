@@ -14,21 +14,21 @@
 
     <div class="package-manager-content">
       <!-- 左侧内容包列表 -->
-      <div class="package-list-panel">
+      <div v-if="loading || packageList.length" class="package-list-panel">
         <div class="panel-header">
           <h3>{{ $t('contentPackage.panels.myPackages') }}</h3>
-          <n-button text @click="loadPackages" :loading="loading" :title="$t('contentPackage.actions.refresh')">
+          <n-button text @click="loadPackages(true)" :loading="loading" :title="$t('contentPackage.actions.refresh')">
             <n-icon :component="RefreshOutline" />
           </n-button>
         </div>
         <n-scrollbar class="package-list">
           <div v-for="pkg in packageList" :key="pkg.path" class="package-item"
             :class="{ 'active': selectedPackage?.path === pkg.path }" @click="selectPackage(pkg)">
-            <div class="package-icon">📦</div>
+            <n-icon class="package-icon" :component="CubeOutline" color="var(--blue)" />
             <div class="package-info">
               <div class="package-name">{{ pkg.meta.name }}</div>
               <div class="package-meta">
-                {{ pkg.meta.language === 'zh' ? '中文' : '英文' }} · {{ formatPackageTypes(pkg.meta.types) }}
+                {{ languageLabel(pkg.meta.language) }} · {{ formatPackageTypes(pkg.meta.types) }}
                 <span class="author">{{ pkg.meta.author }}</span>
               </div>
             </div>
@@ -36,24 +36,26 @@
               <n-icon :component="TrashOutline" />
             </n-button>
           </div>
-          <n-empty v-if="packageList.length === 0 && !loading" :description="$t('contentPackage.packageList.empty')">
-            <template #icon>
-              <n-icon :component="FolderOpenOutline" />
-            </template>
-            <template #extra>
-              <n-text depth="3">{{ $t('contentPackage.packageList.emptyDesc') }}</n-text>
-            </template>
-          </n-empty>
         </n-scrollbar>
       </div>
 
       <!-- 右侧内容包编辑器 -->
-      <PackageEditor v-if="selectedPackage" :key="selectedPackage.path" :package="selectedPackage" :saving="saving"
-        @save="savePackage" @update:package="updateSelectedPackage" />
+      <PackageEditor ref="editor" :language-options="languageOptions" v-if="selectedPackage" :key="selectedPackage.path" :package="selectedPackage" :saving="saving"
+        @save="savePackage" @update:package="updateSelectedPackage" @open-card="handleOpenCard" />
 
       <!-- 当没有选择内容包时显示的提示 -->
       <div v-else class="no-package-selected">
-        <n-empty :description="$t('contentPackage.noSelection.title')">
+        <n-spin v-if="loading" />
+        <n-empty v-else-if="!packageList.length" :description="$t('contentPackage.packageList.empty')">
+          <template #icon><n-icon :component="FolderOpenOutline" /></template>
+          <template #extra>
+            <n-space vertical align="center">
+              <n-text depth="3">{{ $t('contentPackage.packageList.emptyDesc') }}</n-text>
+              <n-button @click="loadPackages(true)">{{ $t('contentPackage.actions.refresh') }}</n-button>
+            </n-space>
+          </template>
+        </n-empty>
+        <n-empty v-else :description="$t('contentPackage.noSelection.title')">
           <template #icon>
             <n-icon :component="FolderOpenOutline" size="64" />
           </template>
@@ -65,7 +67,7 @@
     </div>
 
     <!-- 新建内容包对话框 -->
-    <n-modal v-model:show="showCreatePackageDialog" preset="dialog" :title="$t('contentPackage.forms.newPackage.title')" style="width: 600px;">
+    <n-modal v-model:show="showCreatePackageDialog" preset="dialog" :title="$t('contentPackage.forms.newPackage.title')" style="width: min(600px, 94vw);">
       <n-form ref="createFormRef" :model="newPackageForm" :rules="createRules" label-placement="left" label-width="100px">
         <n-form-item path="name" :label="$t('contentPackage.forms.newPackage.name')">
           <n-input v-model:value="newPackageForm.name" :placeholder="$t('contentPackage.forms.newPackage.namePlaceholder')" clearable />
@@ -77,7 +79,7 @@
         <n-form-item path="author" :label="$t('contentPackage.forms.newPackage.author')">
           <n-input v-model:value="newPackageForm.author" :placeholder="$t('contentPackage.forms.newPackage.authorPlaceholder')" clearable />
         </n-form-item>
-        <n-grid :cols="2" :x-gap="12">
+        <n-grid cols="1 560:2" :x-gap="12">
           <n-grid-item>
             <n-form-item path="language" :label="$t('contentPackage.forms.newPackage.language')">
               <n-select v-model:value="newPackageForm.language" :options="languageOptions" clearable />
@@ -182,7 +184,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed } from 'vue';
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue';
+import { readPosition, remember } from '@/utils/workspaceSession';
 import {
   useMessage,
   type FormInst,
@@ -194,13 +197,16 @@ import {
   AddOutline,
   RefreshOutline,
   TrashOutline,
-  FolderOpenOutline,
+  CubeOutline, FolderOpenOutline,
   WarningOutline,
   CloudUploadOutline,
   CreateOutline
 } from '@vicons/ionicons5';
 import { v4 as uuidv4 } from 'uuid';
+import { packageFiles } from '@/utils/packageFiles';
 import { WorkspaceService } from '@/api';
+import { LanguageConfigService } from '@/api/language-config-service';
+import { getLanguageOptions } from '@/types/content-package';
 import PackageEditor from '@/components/PackageEditor.vue';
 import type {
   ContentPackage,
@@ -219,6 +225,15 @@ import {
 const message = useMessage();
 const { t } = useI18n();
 
+const emit = defineEmits<{
+  'open-card': [filename: string];
+}>();
+
+// 内容包卡片列表点击 → 通知父级跳转到该卡编辑页
+const handleOpenCard = (filename: string) => {
+  emit('open-card', filename);
+};
+
 // 状态管理
 const loading = ref(false);
 const saving = ref(false);
@@ -228,6 +243,7 @@ const deleting = ref(false);
 // 内容包相关
 const packageList = ref<ContentPackageFile[]>([]);
 const selectedPackage = ref<ContentPackageFile | null>(null);
+watch(() => selectedPackage.value?.path, pack => remember({pack: pack || ''}), { flush: 'sync' });
 
 // 新建内容包表单
 const showCreatePackageDialog = ref(false);
@@ -287,10 +303,23 @@ const createRules = computed((): FormRules => ({
 }));
 
 // 本地化的语言选项
-const languageOptions = computed(() => [
-  { label: t('contentPackage.languages.zh'), value: 'zh' },
-  { label: t('contentPackage.languages.en'), value: 'en' }
-]);
+const configuredLanguages = ref<{ code: string; name: string }[]>([]);
+const languageOptions = computed(() => {
+  const fallback = getLanguageOptions(t);
+  if (!configuredLanguages.value.length) return fallback;
+  return configuredLanguages.value.map(({ code, name }) => ({
+    value: code, label: fallback.find(item => item.value === code)?.label || name || code
+  }));
+});
+const languageLabel = (code: string) => languageOptions.value.find(item => item.value === code)?.label || code;
+onMounted(async () => {
+  try {
+    const { config } = await LanguageConfigService.getLanguageConfig();
+    if (Array.isArray(config)) configuredLanguages.value = config;
+  } catch (error) {
+    console.warn('Could not load card languages', error);
+  }
+});
 
 // 本地化的内容包类型选项
 const packageTypeOptions = computed(() => [
@@ -317,44 +346,38 @@ const ensureContentPackageDirectory = async () => {
 };
 
 // 加载所有内容包
-const loadPackages = async () => {
+const loadPackages = async (notify = false) => {
   loading.value = true;
   try {
     await ensureContentPackageDirectory();
 
     const response = await WorkspaceService.getFileTree();
-    const contentPackageNode = findContentPackageNode(response.fileTree);
+    const packages: ContentPackageFile[] = [];
+    for (const file of packageFiles(response.fileTree)) {
+      try {
+        const content = await WorkspaceService.getFileContent(file.path);
+        const packageData: ContentPackage = JSON.parse(content);
 
-    if (contentPackageNode && contentPackageNode.children) {
-      const packageFiles = contentPackageNode.children.filter(
-        (file: any) => file.label.endsWith('.pack')
-      );
-
-      const packages: ContentPackageFile[] = [];
-      for (const file of packageFiles) {
-        try {
-          const content = await WorkspaceService.getFileContent(file.path);
-          const packageData: ContentPackage = JSON.parse(content);
-
-          packages.push({
-            name: packageData.meta.name,
-            path: file.path,
-            meta: packageData.meta,
-            banner_base64: packageData.banner_base64,
-            cards: packageData.cards || [],
-            encounter_sets: packageData.encounter_sets || []  // ✅ 添加这行
-          });
-        } catch (error) {
-          console.error(`加载内容包文件失败: ${file.path}`, error);
-        }
+        packages.push({
+          name: packageData.meta.name,
+          path: file.path,
+          meta: packageData.meta,
+          banner_base64: packageData.banner_base64,
+          cards: packageData.cards || [],
+          encounter_sets: packageData.encounter_sets || []  // ✅ 添加这行
+        });
+      } catch (error) {
+        console.error(`加载内容包文件失败: ${file.path}`, error);
       }
-
-      packageList.value = packages;
-    } else {
-      packageList.value = [];
     }
 
-    message.success(t('contentPackage.messages.refreshSuccess'));
+    packageList.value = packages;
+
+    if (!selectedPackage.value && !notify) {
+      const last = readPosition()?.pack;
+      selectedPackage.value = packageList.value.find(item => item.path === last) || null;
+    }
+    if (notify) message.success(t('contentPackage.messages.refreshSuccess'));
   } catch (error) {
     console.error('加载内容包列表失败:', error);
     message.error(t('contentPackage.messages.loadFailed'));
@@ -363,20 +386,9 @@ const loadPackages = async () => {
   }
 };
 
-// 查找ContentPackage节点
-const findContentPackageNode = (node: any): any => {
-  if (node.label === 'ContentPackage') return node;
-  if (node.children) {
-    for (const child of node.children) {
-      const found = findContentPackageNode(child);
-      if (found) return found;
-    }
-  }
-  return null;
-};
-
 // 选择内容包
 const selectPackage = async (pkg: ContentPackageFile) => {
+  if (editor.value && !await editor.value.beforeTabChange()) return;
   selectedPackage.value = pkg;
 };
 
@@ -515,6 +527,7 @@ const closeCreateDialog = () => {
 };
 
 // 保存内容包
+const editor = ref<InstanceType<typeof PackageEditor>>()
 const savePackage = async (silent: boolean = false) => {
   if (!selectedPackage.value) return;
   saving.value = true;
@@ -580,7 +593,7 @@ const handleKeydown = (event: KeyboardEvent) => {
   if ((event.ctrlKey || event.metaKey) && event.code === 'KeyS') {
     event.preventDefault();
     if (selectedPackage.value && !saving.value) {
-      savePackage(false); // 手动保存，显示提示
+      editor.value?.handleSave();
     }
   }
 };
@@ -599,10 +612,10 @@ onUnmounted(() => {
 
 <style scoped>
 .content-package-manager-container {
-  height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  background: #f8f9fa;
+  background: var(--bg-3);
 }
 
 .package-manager-header {
@@ -610,11 +623,11 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.5rem 2rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  box-shadow: 0 4px 20px rgba(102, 126, 234, 0.3);
-  height: 48px;
+  padding: 0 var(--sp5);
+  background: var(--bg-3);
+  color: var(--fg);
+  border-bottom: 1px solid var(--line);
+  height: var(--topbar-h);
 }
 
 .package-manager-header h2 {
@@ -637,8 +650,8 @@ onUnmounted(() => {
 
 .package-list-panel {
   width: 320px;
-  background: white;
-  border-right: 1px solid #e9ecef;
+  background: var(--bg-2);
+  border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -650,13 +663,13 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 1rem 1.5rem;
-  border-bottom: 1px solid #e9ecef;
-  background: #f8f9fa;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-3);
 }
 
 .panel-header h3 {
   margin: 0;
-  color: #2c3e50;
+  color: var(--fg);
   font-size: 1.1rem;
 }
 
@@ -679,14 +692,14 @@ onUnmounted(() => {
 }
 
 .package-item:hover {
-  background: #f8f9fa;
-  border-color: #e9ecef;
+  background: var(--bg-3);
+  border-color: var(--fg-3);
 }
 
 .package-item.active {
-  background: linear-gradient(135deg, #e3f2fd 0%, #e8f5e8 100%);
-  border-left: 3px solid #667eea;
-  border-color: #667eea;
+  background: var(--blue-bg);
+  border-left: 3px solid var(--blue);
+  border-color: var(--blue);
 }
 
 .package-icon {
@@ -702,7 +715,7 @@ onUnmounted(() => {
 
 .package-name {
   font-weight: 500;
-  color: #2c3e50;
+  color: var(--fg);
   margin-bottom: 0.25rem;
   white-space: nowrap;
   overflow: hidden;
@@ -711,7 +724,7 @@ onUnmounted(() => {
 
 .package-meta {
   font-size: 0.75rem;
-  color: #6c757d;
+  color: var(--fg-2);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -719,8 +732,8 @@ onUnmounted(() => {
 }
 
 .author {
-  background: rgba(102, 126, 234, 0.1);
-  color: #667eea;
+  background: var(--blue-bg);
+  color: var(--blue);
   padding: 0.125rem 0.375rem;
   border-radius: 4px;
   font-weight: 500;
@@ -732,10 +745,10 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: white;
+  background: var(--bg-2);
   margin: 1rem;
   border-radius: 12px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--line);
 }
 
 /* 表单对话框样式 */
@@ -755,17 +768,17 @@ onUnmounted(() => {
 
 /* 上传区域样式 */
 .n-upload-dragger {
-  border: 2px dashed #d9d9d9;
+  border: 2px dashed var(--line);
   border-radius: 6px;
   padding: 20px;
   text-align: center;
-  background: #fafafa;
+  background: var(--bg-3);
   transition: all 0.3s;
 }
 
 .n-upload-dragger:hover {
-  border-color: #667eea;
-  background: #f0f8ff;
+  border-color: var(--blue);
+  background: var(--blue-bg);
 }
 
 /* 封面上传容器 */
@@ -793,8 +806,8 @@ onUnmounted(() => {
   height: 225px; /* 16:9 比例 */
   border-radius: 8px;
   overflow: hidden;
-  border: 2px solid #e9ecef;
-  background: #f8f9fa;
+  border: 2px solid var(--line);
+  background: var(--bg-3);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -804,7 +817,7 @@ onUnmounted(() => {
 }
 
 .banner-preview:hover {
-  border-color: #667eea;
+  border-color: var(--blue);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
 }
 
@@ -885,16 +898,16 @@ onUnmounted(() => {
 }
 
 .n-scrollbar::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: var(--bg-3);
   border-radius: 3px;
 }
 
 .n-scrollbar::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
+  background: var(--line-2);
   border-radius: 3px;
 }
 
 .n-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #a8a8a8;
+  background: var(--line-2);
 }
 </style>

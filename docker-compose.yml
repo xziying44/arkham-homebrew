@@ -1,0 +1,40 @@
+name: arkham-card-maker
+
+services:
+  app:
+    build:
+      context: .
+      # 本机 Docker bridge 不可用（veth 受限），构建阶段改用宿主网络
+      network: host
+      args:
+        APP_UID: ${ARKHAM_UID:-1000}
+        APP_GID: ${ARKHAM_GID:-1000}
+    image: arkham-card-maker:local
+    container_name: arkham-card-maker
+    # 本机 bridge 网络不可用，使用 host 网络；服务直接监听宿主机 5000 端口
+    network_mode: host
+    environment:
+      ARKHAM_HOST: ${ARKHAM_BIND:-127.0.0.1}
+      ARKHAM_PORT: "5000"
+      ARKHAM_DEBUG: "false"
+      # 配置/日志/最近目录持久化到 ./data
+      ARKHAM_CONFIG_DIR: /data
+      # 启动时自动打开挂载的工作区
+      ARKHAM_WORKSPACE: /workspace
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data:/data
+      # 卡牌工作区：可用 ARKHAM_WORKSPACE_DIR=/path/to/cards 指定宿主机目录
+      - "${ARKHAM_WORKSPACE_DIR:-./workspace}:/workspace"
+    restart: unless-stopped
+    stop_grace_period: 15s
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/status', timeout=3).read()"
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3

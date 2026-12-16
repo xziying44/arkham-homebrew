@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阿卡姆 · 插画校样</title>
+<style>
+*{box-sizing:border-box}body{background:#101a25;color:#ebf0ed;margin:0;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1500px;margin:auto;padding:20px 3%}header,nav,footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+h1{margin:0 auto 0 0;font-size:21px;letter-spacing:.05em}aside{font-size:14px;color:#b1c1cc;margin:10px 0}nav{margin:14px 0}
+select,button,a{padding:7px 12px;border-radius:6px;border:1px solid #435667;background:#203043;color:inherit;font:inherit;cursor:pointer;text-decoration:none}
+select{max-width:100%}button[aria-pressed=true],button:hover,a:hover{background:#e3c593;color:#1e2327}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}figure{margin:0}figcaption{margin-bottom:6px;color:#d6dfe6}
+.panel{background:#09121b;overflow:auto;max-height:70vh;border-radius:6px;display:grid;align-items:center;height:64vh}
+img{max-width:100%;max-height:64vh;margin:auto;display:block;cursor:zoom-in}.zoom img{width:var(--w);max-width:none;max-height:none;cursor:zoom-out}
+strong{font-weight:600;color:#e8c894}footer{margin:14px 0}small{color:#b1c1cc}
+@media(max-width:700px){section{grid-template-columns:1fr;gap:8px}.panel{height:34vh}img{max-height:34vh}select{width:100%}main{padding:12px}button,a{padding:6px 9px}aside{margin:6px 0}}
+</style>
+<main>
+<header><h1>阿卡姆 · 插画校样</h1><button id="prev">上一面</button><select id="choice" aria-label="卡面"></select><button id="next">下一面</button></header>
+<nav><button id="focus">仅看严重模糊</button><button id="mode">看合成卡面</button><button id="zoom">同步放大</button><strong id="verdict"></strong></nav>
+<aside id="desc"></aside>
+<section><figure><figcaption>上一版</figcaption><div class="panel"><img id="left" alt="上一版"></div></figure>
+<figure><figcaption id="label">AI 重绘</figcaption><div class="panel"><img id="right" alt="重绘校样"></div></figure></section>
+<footer><a id="raw" target="_blank">重绘原稿</a><a id="art" target="_blank">印刷插画</a><a id="image" target="_blank">高清卡面</a><a id="card" download>可编辑 .card</a></footer>
+<small>重绘为推测性补绘。点图可同步放大，滚动查看同一位置。左右方向键切换卡面。工作区原件未替换。</small>
+</main>
+<script>
+const full=__DATA__, $=id=>document.getElementById(id);
+const severe = new Set(['82017','82017b','82019']);
+const notes={
+ '82017':'对照帽檐下的面部、衣褶和三盏灯。原扫描只有 423 × 600，远处光影有推测成分。',
+ '82017b':'共用背面。面具、羽毛、毛领和人群为重绘细节，背景亮度有所变化。',
+ '82019':'观察人物眼部、下巴、手指与烟雾边缘。面部特征为重绘推测。',
+ '88032':'原图脸部和话筒清楚。新版补出了发丝和衣料，也改变了部分五官。',
+ '88038d':'原图手势、制服与表情可辨。新版人物和大厅细节有变化。',
+ '09768a':'原有断面、反光和底座完整。新版改变了反光和木纹。',
+ '88045':'原有钱币和倒影可辨。新版补画了刻纹，红色更浓。',
+ '60382':'原有薄雾和逆光应保留。新版码头衣物、木箱和背景照明有变化。',
+ '72009':'原有柔焦符合摄影棚的灯光。新版强化了摄影机、星球和布景。'
+};
+let card=false,limit=true,idx=0,items=[];
+const panels=[...document.querySelectorAll('.panel')];
+function scale(on){
+ document.querySelector('section').classList.toggle('zoom',on);
+ $('zoom').textContent=on?'适应窗口':'同步放大';
+ for(const p of panels){p.scrollLeft=(p.scrollWidth-p.clientWidth)/2;p.scrollTop=(p.scrollHeight-p.clientHeight)/2}
+}
+function show(i){
+ idx=(i+items.length)%items.length;const r=items[idx];
+ $('choice').selectedIndex=idx;
+ $('left').src=card?r.oldCard:r.oldArt;$('right').src=card?r.image:r.raw;
+ $('mode').textContent=card?'看独立插画':'看合成卡面';
+ $('label').textContent=card?'高清合成 · '+r.size.join(' × '):'AI 重绘原稿 · '+r.native.join(' × ');
+ $('verdict').textContent=severe.has(r.face)?'严重模糊 · 建议重绘':'保留原版 · 仅供比较';
+ $('desc').textContent=(notes[r.face]||notes[r.code])+'　原画署名 '+r.illustrator;
+ document.documentElement.style.setProperty('--w',(card?r.size[0]:r.target[0])+'px');
+ for(const id of ['raw','art','card','image'])$(id).href=r[id];
+ scale(false)
+}
+function filter(){
+ const current=items[idx];items=full.filter(r=>!limit||severe.has(r.face));
+ $('choice').replaceChildren(...items.map(r=>new Option(r.code+' '+r.title+(r.back?' · 背面':''))));
+ $('focus').setAttribute('aria-pressed',String(limit));$('focus').textContent=limit?'查看全部样张':'仅看严重模糊';
+ show(Math.max(0,items.indexOf(current)))
+}
+for(const [i,p] of panels.entries()){
+ p.firstChild.onclick=()=> $('zoom').click();
+ p.onscroll=()=>{const target=panels[1-i];target.scrollLeft=p.scrollLeft;target.scrollTop=p.scrollTop}
+}
+$('prev').onclick=()=>show(idx-1);$('next').onclick=()=>show(idx+1);
+$('choice').onchange=e=>show(e.target.selectedIndex);
+$('zoom').onclick=()=>scale(!document.querySelector('section').classList.contains('zoom'));
+$('mode').onclick=()=>{card=!card;show(idx)};
+$('focus').onclick=()=>{limit=!limit;filter()};
+document.onkeydown=e=>{if(e.target.matches('select'))return;if(e.key==='ArrowRight')show(idx+1);if(e.key==='ArrowLeft')show(idx-1)};
+filter()
+</script></html>

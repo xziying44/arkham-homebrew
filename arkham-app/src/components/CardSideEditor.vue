@@ -1,316 +1,189 @@
 <template>
-    <div class="card-side-editor">
-        <!-- 卡牌类型选择 -->
-        <n-card :ref="setCardTypeSection" :title="sideTitle" size="small" class="form-card">
-            <div class="form-row">
-                <!-- 语言选择 - 左列 -->
-                <div class="form-field layout-half">
-                    <n-form-item :label="$t('cardEditor.panel.language')">
-                        <n-select v-model:value="currentLanguage" :options="languageOptions"
+    <div class="card-side-editor" :lang="locale" :aria-label="sideTitle">
+        <n-tabs v-if="fieldGroupTabs.length" v-model:value="activeFieldGroup" type="line" :animated="false"
+            :tabs-padding="0" :tab-style="{ padding: '0', height: 'var(--pane-header-h)', boxSizing: 'border-box' }">
+            <n-tab v-for="tab in fieldGroupTabs" :key="tab.key" :name="tab.key">
+                <span class="group-name">{{ t(`cardEditor.groups.${tab.key}`) }}</span>
+                <span class="group-short" :title="t(`cardEditor.groups.${tab.key}`)">{{ t(`cardEditor.shortGroups.${tab.key}`) }}</span>
+            </n-tab>
+        </n-tabs>
+
+        <n-form v-if="!activeFieldGroup || activeFieldGroup === 'basic'" label-placement="top" size="small">
+            <div class="card-basics">
+                <div class="form-field">
+                    <n-form-item size="small" :show-feedback="false" :label="$t('cardEditor.panel.language')">
+                        <n-select :value="currentLanguage" :options="languageOptions"
                             :placeholder="$t('cardEditor.panel.selectLanguage')" @update:value="updateLanguage" />
                     </n-form-item>
                 </div>
 
-                <!-- 卡牌类型选择 - 右列 -->
-                <div class="form-field layout-half">
-                    <n-form-item :label="$t('cardEditor.panel.selectCardType')">
+                <div class="form-field">
+                    <n-form-item size="small" :show-feedback="false" :label="$t('cardEditor.panel.cardType')">
                         <n-select v-model:value="currentSideType" :options="cardTypeOptions"
                             :placeholder="$t('cardEditor.panel.selectCardType')"
                             @update:value="onCardTypeChange" />
                     </n-form-item>
                 </div>
-            </div>
 
-            <!-- 第二行：卡图版本（除卡背外的所有卡型都可选择） -->
-            <div class="form-row" v-if="supportsArtVersion && side === 'front'" style="margin-bottom: 0;">
-                <div class="form-field layout-half">
-                    <n-form-item :label="$t('cardEditor.panel.artVersion')">
+                <div v-if="supportsArtVersion && side === 'front'" class="form-field">
+                    <n-form-item size="small" :show-feedback="false" :label="$t('cardEditor.panel.artVersion')">
                         <n-select :value="effectiveArtVersion" :options="artVersionOptions"
                             @update:value="updateSideData('art_version', $event)" />
                     </n-form-item>
                 </div>
             </div>
-        </n-card>
-
-        <!-- 动态表单 -->
-        <n-card :ref="setPropertiesSection" v-if="currentSideType && currentFormConfig" :title="$t('cardEditor.panel.cardProperties')"
-            size="small" class="form-card">
-            <n-form ref="dynamicFormRef" :model="sideCardData" label-placement="top" size="small">
-                <n-tabs v-if="fieldGroupTabs.length" v-model:value="activeFieldGroup" type="line" :animated="false">
-                    <n-tab-pane v-for="tab in fieldGroupTabs" :key="tab.key" :name="tab.key"
-                        :tab="$t(`cardEditor.groups.${tab.key}`)" display-directive="if">
-                        <transition name="card-props-fade" mode="out-in">
-                            <div :key="tab.key">
-                                <div v-for="(row, rowIndex) in fieldGroupRows[tab.key] || []" :key="rowIndex" class="form-row">
-                                    <div v-for="field in row"
-                                        :key="field.key + (field.index !== undefined ? `_${field.index}` : '')"
-                                        class="form-field" :class="getFieldLayoutClass(field.layout)">
-                                        <FormFieldComponent :field="field" :value="getFieldValue(field)"
-                                            :subclasses="sideCardData.subclass || []"
-                                            :card-language="sideCardData.language || 'zh'"
-                                            :new-string-value="newStringValue" @update:value="setFieldValue(field, $event)"
-                                            @update:subclasses="updateSubclasses"
-                                            @update:new-string-value="newStringValue = $event"
-                                            @add-multi-select-item="addMultiSelectItem(field, $event)"
-                                            @remove-multi-select-item="removeMultiSelectItem(field, $event)"
-                                            @add-string-array-item="addStringArrayItem(field)"
-                                            @remove-string-array-item="removeStringArrayItem(field, $event)"
-                                            @move-string-array-item-up="moveStringArrayItemUp(field, $event)"
-                                            @move-string-array-item-down="moveStringArrayItemDown(field, $event)"
-                                            @edit-string-array-item="(index, newValue) => editStringArrayItem(field, index, newValue)"
-                                            @remove-image="removeImage(field)" />
-
-                                        <!-- 地点卡快捷操作按钮放在“连接地点图标”字段下方 -->
-                                        <div v-if="isLocationType && field.key === 'location_link'" style="margin-top: 6px; display: flex; justify-content: flex-end;">
-                                            <n-button tertiary size="small" @click="applyLocationToOtherSide">
-                                                {{ $t('cardEditor.locationActions.applyToOtherSide') }}
-                                            </n-button>
-                                        </div>
-                                    </div>
-                                </div>
+        </n-form>
+        <n-form v-for="tab in visibleGroup" :key="tab.key" :model="sideCardData" label-placement="top" size="small">
+            <div :class="tab.key + '-fields'">
+                <div v-if="tab.key === 'art'" class="art-heading">
+                    <n-radio-group v-if="canReplaceArt" :value="Number(useExternal)" size="small"
+                        @update:value="updateSideData('use_external_image', $event)">
+                        <n-radio-button :value="0">{{ locale === 'en' ? 'Illustration' : '卡面插画' }}</n-radio-button>
+                        <n-radio-button :value="1">{{ locale === 'en' ? 'Full card' : '整卡替换' }}</n-radio-button>
+                    </n-radio-group>
+                    <n-text v-if="useExternal" depth="3">{{ locale === 'en' ? 'Replaces the entire face, including text and frame.' : '整张图片将覆盖卡框和文字，原插画会保留。' }}</n-text>
+                </div>
+                <div v-if="tab.key === 'text'" class="layout-action">
+                    <TextFieldTabs :tabs="textTabs" :selected="textTabs[textIndex]?.key || ''"
+                        :panel-id="textPanelId" @select="emit('select-text', $event)" />
+                    <div class="text-actions">
+                        <n-button v-if="showScenarioTokenGroups" size="tiny" secondary
+                            :disabled="!hasAvailableScenarioTokens" :title="t('cardEditor.scenarioGroups.tokensHint')"
+                            @click="addScenarioGroup">+ {{ t('cardEditor.scenarioGroups.add') }}</n-button>
+                        <n-popover v-if="textField?.helpText" trigger="click" placement="bottom-end" scrollable
+                            style="max-width: min(380px, 84vw); max-height: 52dvh; white-space: pre-wrap">
+                            <template #trigger>
+                                <n-button text :aria-label="t('cardEditor.field.viewFieldDescription')" :title="t('cardEditor.field.viewFieldDescription')">
+                                    <n-icon size="16" :component="HelpCircleOutline" />
+                                </n-button>
+                            </template>
+                            {{ textField.helpText }}
+                        </n-popover>
+                        <n-popover v-model:show="showTextBoundaryModal" trigger="click" placement="bottom-end"
+                            :show-arrow="false" style="padding: 0; max-width: calc(100vw - 20px)">
+                            <template #trigger>
+                                <n-button size="small" text type="primary" :aria-expanded="showTextBoundaryModal"
+                                    :title="t('cardEditor.panel.advancedTextLayout')" @click="measureLayoutSpace">
+                                    <template #icon><n-icon :component="OptionsOutline" /></template>
+                                    <span class="layout-caption">{{ t('cardEditor.panel.advancedTextLayout') }}</span>
+                                </n-button>
+                            </template>
+                            <div class="boundary-settings" role="dialog" :aria-label="t('cardEditor.panel.advancedTextLayout')"
+                                :style="{ maxHeight: 'min(96dvh, ' + layoutSpace + 'px)' }" @keydown.esc.stop="showTextBoundaryModal = false">
+                                <n-button quaternary size="small" class="close-boundary" :aria-label="locale === 'en' ? 'Close' : '关闭'"
+                                    @click="showTextBoundaryModal = false">
+                                    <template #icon><n-icon :component="CloseOutline" /></template>
+                                </n-button>
+                                <TextBoundaryEditor :card-type="sideCardData.type"
+                                    :text-boundary="sideCardData.text_boundary"
+                                    @update:text-boundary="updateTextBoundary" />
                             </div>
-                        </transition>
-                    </n-tab-pane>
-                </n-tabs>
-
-                <!-- 冒险参考卡：组合标记效果 -->
-                <div v-if="showScenarioTokenGroups" class="scenario-groups-section">
-                    <div class="scenario-groups-header">
-                        <div class="scenario-groups-title">
-                            {{ $t('cardEditor.scenarioGroups.title') }}
-                        </div>
-                        <div class="scenario-groups-hint">
-                            {{ $t('cardEditor.scenarioGroups.tokensHint') }}
-                        </div>
+                        </n-popover>
                     </div>
-
-                    <div v-for="(group, index) in scenarioGroups" :key="index" class="scenario-group-card">
-                        <div class="scenario-group-card__header">
-                            <div class="scenario-group-card__title">
-                                {{ $t('cardEditor.scenarioGroups.groupLabel', { index: index + 1 }) }}
-                            </div>
-                            <n-button quaternary type="error" size="tiny" @click="removeScenarioGroup(index)">
-                                {{ $t('cardEditor.scenarioGroups.remove') }}
+                </div>
+                <div v-if="tab.key === 'text'" :id="textPanelId" role="tabpanel"
+                    :aria-labelledby="textPanelId + '-tab-' + textIndex" class="text-pane">
+                    <KeepAlive :max="10">
+                        <FormFieldComponent v-if="textField" :key="currentSideType + ':' + textField.key"
+                            text-tab :field="textField" :value="getFieldValue(textField)"
+                            :card-language="currentLanguage" @update:value="setFieldValue(textField, $event)" />
+                    </KeepAlive>
+                    <template v-if="selectedGroup">
+                        <div class="group-controls">
+                            <n-select :value="selectedGroup.tokens || []" multiple
+                                :aria-label="t('cardEditor.scenarioGroups.tokensLabel')"
+                                :options="getScenarioTokenOptions(groupIndex)"
+                                :placeholder="t('cardEditor.scenarioGroups.tokensPlaceholder')"
+                                @update:value="updateScenarioGroupTokens(groupIndex, $event)" />
+                            <n-button quaternary type="error" size="small" @click="removeScenarioGroup(groupIndex)">
+                                {{ t('cardEditor.scenarioGroups.remove') }}
                             </n-button>
                         </div>
+                        <BodyRichTextEditor :key="groupRevision + ':' + groupIndex" :card-language="currentLanguage"
+                            :label="t('cardEditor.scenarioGroups.textLabel')" :value="selectedGroup.text || ''"
+                            :placeholder="t('cardEditor.scenarioGroups.textPlaceholder')"
+                            @update:value="updateScenarioGroupText(groupIndex, $event)" />
+                    </template>
+                </div>
+                <div v-for="(row, rowIndex) in fieldGroupRows[tab.key] || []" :key="rowIndex" class="form-row"
+                    :class="{
+                        'stat-strip': dialKeys.has(row[0].key),
+                        'short-strip': dialKeys.has(row[0].key) && row.length <= 2,
+                        'investigator-stats': row[0].key === 'attribute',
+                        'enemy-stats': row[0].key === 'attack',
+                        'metadata-row': row.some(f => metadataKeys.has(f.key)),
+                        'slot-row': row.every(f => f.type === 'slot-selector'),
+                        'compact-row': row.length > 2 || row.some(f => f.key === 'victory')
+                    }">
+                    <div v-for="field in row"
+                        :key="field.key + (field.index !== undefined ? `_${field.index}` : '')"
+                        class="form-field" :class="'layout-' + (field.layout || 'full')">
+                        <FormFieldComponent :field="field" :value="getFieldValue(field)"
+                            :subclasses="sideCardData.subclass || []"
+                            :card-language="sideCardData.language || 'zh'" @update:value="setFieldValue(field, $event)"
+                            @icon-saved="emit('trigger-preview', true)"
+                            @update:subclasses="updateSubclasses"
+                            @add-multi-select-item="addMultiSelectItem(field, $event)"
+                            @remove-multi-select-item="removeMultiSelectItem(field, $event)"
+                            @remove-image="removeImage(field)">
+                            <template v-if="field.key === 'picture_base64' && sideCardData.picture_base64" #editor>
+                                <IllustrationLayoutEditor
+                                    :image-src="sideCardData.picture_base64"
+                                    :layout="sideCardData.picture_layout"
+                                    :card-type="sideCardData.type"
+                                    :special-type="sideCardData.special_type"
+                                    :mini-style="sideCardData.mini_style"
+                                    :is-back="sideCardData.is_back"
+                                    :image-mode="sideCardData.image_mode"
+                                    :filter="sideCardData.image_filter"
+                                    @update:layout="updateIllustrationLayout" />
+                            </template>
+                        </FormFieldComponent>
 
-                        <div class="form-row">
-                            <div class="form-field layout-half">
-                                <n-form-item :label="$t('cardEditor.scenarioGroups.tokensLabel')">
-                                    <n-select
-                                        :value="group.tokens || []"
-                                        multiple
-                                        :options="getScenarioTokenOptions(index)"
-                                        :placeholder="$t('cardEditor.scenarioGroups.tokensPlaceholder')"
-                                        @update:value="updateScenarioGroupTokens(index, $event)" />
-                                </n-form-item>
-                            </div>
-                            <div class="form-field layout-half">
-                                <n-form-item :label="$t('cardEditor.scenarioGroups.textLabel')">
-                                    <n-input
-                                        type="textarea"
-                                        :rows="2"
-                                        :value="group.text || ''"
-                                        :placeholder="$t('cardEditor.scenarioGroups.textPlaceholder')"
-                                        @update:value="updateScenarioGroupText(index, $event)" />
-                                </n-form-item>
-                            </div>
+                        <!-- 地点卡快捷操作按钮放在“连接地点图标”字段下方 -->
+                        <div v-if="isLocationType && field.key === 'location_link'" style="margin-top: 6px; display: flex; justify-content: flex-end;">
+                            <n-button tertiary size="small" @click="applyLocationToOtherSide">
+                                {{ $t('cardEditor.locationActions.applyToOtherSide') }}
+                            </n-button>
                         </div>
                     </div>
-
-                    <n-button dashed block class="scenario-groups-add" :disabled="!hasAvailableScenarioTokens" @click="addScenarioGroup">
-                        {{ $t('cardEditor.scenarioGroups.add') }}
-                    </n-button>
-                    <div v-if="!hasAvailableScenarioTokens" class="scenario-groups-exhausted">
-                        {{ $t('cardEditor.scenarioGroups.allUsedHint') }}
-                    </div>
                 </div>
-            </n-form>
-
-            <!-- 插画布局设置展开按钮 -->
-            <n-divider v-if="sideCardData.picture_base64" style="margin: 16px 0 12px 0;" />
-            <div v-if="sideCardData.picture_base64" style="display: flex; justify-content: center;">
-                <n-button
-                    type="primary"
-                    secondary
-                    size="medium"
-                    @click="toggleIllustrationLayout"
-                    style="width: 100%; font-weight: 500;">
-                    <template #icon>
-                        <n-icon>
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-                                <path v-if="illustrationLayoutCollapsed.includes('illustration')"
-                                    d="M233.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 338.7 86.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z"
-                                    fill="currentColor"/>
-                                <path v-else
-                                    d="M233.4 105.4c12.5-12.5 32.8-12.5 45.3 0l192 192c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L256 173.3 86.6 342.6c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l192-192z"
-                                    fill="currentColor"/>
-                            </svg>
-                        </n-icon>
-                    </template>
-                    {{ illustrationLayoutCollapsed.includes('illustration') ?
-                       $t('cardEditor.illustrationLayout.hideSettings') :
-                       $t('cardEditor.illustrationLayout.showSettings') }}
-                </n-button>
+                <div v-if="tab.key === 'art' && !useExternal" class="info-grid credits">
+                    <n-form-item :label="t('cardEditor.panel.illustrator')" :show-feedback="false">
+                        <n-input :value="sideCardData.illustrator || ''" placeholder=""
+                            @update:value="updateSideData('illustrator', $event)" />
+                    </n-form-item>
+                    <n-form-item :label="t('cardEditor.panel.copyright')" :show-feedback="false">
+                        <n-input :value="sideCardData.footer_copyright || ''" placeholder=""
+                            @update:value="updateSideData('footer_copyright', $event)" />
+                    </n-form-item>
+                    <n-form-item v-if="isInvestigatorType" :label="t('cardEditor.panel.investigatorFooterType')"
+                        :show-feedback="false" class="info-wide">
+                        <n-radio-group v-model:value="investigatorFooterType" size="small">
+                            <n-space>
+                                <n-radio value="normal">{{ t('cardEditor.panel.investigatorFooterTypeNormal') }}</n-radio>
+                                <n-radio value="big-art">{{ t('cardEditor.panel.investigatorFooterTypeBigArt') }}</n-radio>
+                            </n-space>
+                        </n-radio-group>
+                    </n-form-item>
+                </div>
             </div>
-        </n-card>
-
-        <!-- 插画布局编辑器 -->
-        <div ref="illustrationSection" v-if="sideCardData.picture_base64 && illustrationLayoutCollapsed.includes('illustration')"
-             style="margin-top: 12px;">
-            <IllustrationLayoutEditor
-                :image-src="sideCardData.picture_base64"
-                :layout="sideCardData.picture_layout"
-                :card_type="sideCardData.type"
-                @update:layout="updateIllustrationLayout" />
-        </div>
-
-        <!-- 高级文本布局编辑器 -->
-        <n-card :ref="setTextLayoutSection" v-if="currentSideType" :title="$t('cardEditor.panel.advancedTextLayout')" size="small"
-            class="form-card">
-            <n-button @click="showTextBoundaryModal = true" size="small" type="primary">
-                {{ $t('cardEditor.panel.advancedTextLayout') }}
-            </n-button>
-        </n-card>
-
-        <!-- 卡牌信息 -->
-        <n-card :ref="setCardInfoSection" v-if="currentSideType" :title="$t('cardEditor.panel.cardInfo')" size="small"
-            class="form-card">
-            <n-form :model="sideCardData" label-placement="top" size="small">
-                <div class="form-row">
-                    <!-- 插画作者 -->
-                    <div class="form-field layout-third">
-                        <FormFieldComponent :field="{
-                            key: 'illustrator',
-                            name: $t('cardEditor.panel.illustrator'),
-                            type: 'text'
-                        }" :value="sideCardData.illustrator || ''" :new-string-value="newStringValue"
-                            @update:value="updateSideData('illustrator', $event)"
-                            @update:new-string-value="newStringValue = $event" />
-                    </div>
-                    <!-- 遭遇组序号 -->
-                    <div class="form-field layout-third">
-                        <FormFieldComponent :field="{
-                            key: 'encounter_group_number',
-                            name: $t('cardEditor.panel.encounterGroupNumber'),
-                            type: 'text'
-                        }" :value="sideCardData.encounter_group_number || ''"
-                            :new-string-value="newStringValue"
-                            @update:value="updateSideData('encounter_group_number', $event)"
-                            @update:new-string-value="newStringValue = $event" />
-                    </div>
-                    <!-- 卡牌序号 -->
-                    <div class="form-field layout-third">
-                        <FormFieldComponent :field="{
-                            key: 'card_number',
-                            name: $t('cardEditor.panel.cardNumber'),
-                            type: 'text'
-                        }" :value="sideCardData.card_number || ''" :new-string-value="newStringValue"
-                            @update:value="updateSideData('card_number', $event)"
-                            @update:new-string-value="newStringValue = $event" />
-                    </div>
-                </div>
-                <div class="form-row">
-                    <!-- 卡牌数量 - 正面可编辑，背面只读（共享数据）-->
-                    <div class="form-field layout-half" v-if="props.side === 'front'">
-                        <FormFieldComponent :field="{
-                            key: 'quantity',
-                            name: $t('cardEditor.panel.cardQuantity'),
-                            type: 'number',
-                            min: 1,
-                            max: 999,
-                            defaultValue: 1
-                        }" :value="quantity" :new-string-value="newStringValue"
-                            @update:value="quantity = $event"
-                            @update:new-string-value="newStringValue = $event" />
-                    </div>
-                    <div class="form-field layout-half" v-else>
-                        <n-form-item :label="$t('cardEditor.panel.cardQuantity')">
-                            <n-input-number :value="quantity" readonly :precision="0" :min="1" :max="999"
-                                style="width: 100%" />
-                        </n-form-item>
-                    </div>
-                    <!-- 卡牌版权信息 - 正反面都可编辑（独立数据）-->
-                    <div class="form-field layout-half">
-                        <FormFieldComponent :field="{
-                            key: 'footer_copyright',
-                            name: $t('cardEditor.panel.copyright'),
-                            type: 'text',
-                            placeholder: '例如：© FFG'
-                        }" :value="sideCardData.footer_copyright || ''" :new-string-value="newStringValue"
-                            @update:value="updateSideData('footer_copyright', $event)"
-                            @update:new-string-value="newStringValue = $event" />
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-field layout-half">
-                        <n-form-item :label="$t('cardEditor.panel.footerIcon')">
-                            <div style="display: flex; gap: 8px; align-items: center;">
-                                <n-select
-                                    v-model:value="footerIconPath"
-                                    :options="footerIconOptions"
-                                    :loading="footerIconLoading"
-                                    :placeholder="$t('cardEditor.panel.footerIconPlaceholder')"
-                                    clearable
-                                    filterable />
-                                <n-button tertiary size="small" :loading="footerIconLoading" @click="loadFooterIconOptions">
-                                    {{ $t('common.buttons.refresh') }}
-                                </n-button>
-                            </div>
-                            <template #feedback v-if="footerIconPath">
-                                <span style="color: #888;">{{ footerIconPath }}</span>
-                            </template>
-                        </n-form-item>
-                    </div>
-                    <div class="form-field layout-half" v-if="isInvestigatorType">
-                        <n-form-item :label="$t('cardEditor.panel.investigatorFooterType')">
-                            <n-radio-group v-model:value="investigatorFooterType" size="small">
-                                <n-space>
-                                    <n-radio value="normal">{{ $t('cardEditor.panel.investigatorFooterTypeNormal') }}</n-radio>
-                                    <n-radio value="big-art">{{ $t('cardEditor.panel.investigatorFooterTypeBigArt') }}</n-radio>
-                                </n-space>
-                            </n-radio-group>
-                        </n-form-item>
-                    </div>
-                </div>
-                <!-- 卡牌备注信息 - 正反面都可编辑（独立数据）-->
-                <div class="form-row">
-                    <div class="form-field layout-full">
-                        <FormFieldComponent :field="{
-                            key: 'remark',
-                            name: $t('cardEditor.panel.cardRemarks'),
-                            type: 'textarea',
-                            rows: 2,
-                            maxlength: 200
-                        }" :value="sideCardData.requirements || ''" :new-string-value="newStringValue"
-                            @update:value="updateSideData('requirements', $event)"
-                            @update:new-string-value="newStringValue = $event" />
-                    </div>
-                </div>
-            </n-form>
-        </n-card>
-
-        <!-- 文本边界编辑器抽屉 -->
-        <n-drawer v-model:show="showTextBoundaryModal" :width="600" placement="left" :show-mask="false">
-            <n-drawer-content :title="$t('cardEditor.panel.advancedTextLayout')" closable>
-                <TextBoundaryEditor
-                    :card-type="sideCardData.type"
-                    :text-boundary="sideCardData.text_boundary"
-                    @update:text-boundary="updateTextBoundary" />
-            </n-drawer-content>
-        </n-drawer>
+        </n-form>
     </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive, watch, nextTick, onMounted } from 'vue';
+import { CloseOutline, OptionsOutline, HelpCircleOutline } from '@vicons/ionicons5';
+
+import { ref, computed, reactive, watch, useId } from 'vue';
 import { useMessage } from 'naive-ui';
 import { useI18n } from 'vue-i18n';
 import type { FormField, CardTypeConfig, ShowCondition } from '@/config/cardTypeConfigs';
-import { cardFieldGroups } from '@/config/cardFieldGroups';
-import type { TreeOption } from '@/api/types';
-import { WorkspaceService } from '@/api';
+import { cardFieldGroups, dialKeys, statKeys } from '@/config/cardFieldGroups';
+
 import FormFieldComponent from './FormField.vue';
+import TextFieldTabs from './TextFieldTabs.vue';
+import BodyRichTextEditor from './BodyRichTextEditor.vue';
 import IllustrationLayoutEditor from './IllustrationLayoutEditor.vue';
 import TextBoundaryEditor from './TextBoundaryEditor.vue';
 
@@ -320,7 +193,9 @@ interface Props {
     cardTypeConfigs: Record<string, CardTypeConfig>;
     cardTypeOptions: any[];
     languageOptions: any[];
+    shared: boolean;
     activeFieldGroupKey?: string;
+    textKey?: string;
 }
 
 interface FieldGroupTab {
@@ -328,20 +203,17 @@ interface FieldGroupTab {
     fields: FormField[];
 }
 
-interface ExtendedTreeOption extends TreeOption {
-    relativePath?: string;
-}
-
 const props = defineProps<Props>();
 
 const emit = defineEmits<{
     'update-card-data': [side: string, fieldKey: string, value: any];
     'update-card-type': [side: string, type: string];
-    'trigger-preview': [];
+    'trigger-preview': [force?: boolean];
     'update:active-field-group': [value: string];
+    'select-text': [key: string];
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const message = useMessage();
 
 // 当前面的数据（使用响应式引用确保数据独立）
@@ -357,24 +229,6 @@ const currentLanguage = computed({
     set: (value) => {
         sideCardData.language = value;
         updateSideData('language', value);
-    }
-});
-
-// 获取共享的卡牌数量（正面和背面都使用同一个数量）
-const quantity = computed({
-    get: () => {
-        // 对于背面，从props中获取正面数据
-        if (props.side === 'back') {
-            return props.cardData.quantity || 1;
-        }
-        // 对于正面，从sideCardData获取
-        return sideCardData.quantity || 1;
-    },
-    set: (value) => {
-        // 只允许正面修改数量
-        if (props.side === 'front') {
-            updateSideData('quantity', value);
-        }
     }
 });
 
@@ -416,15 +270,6 @@ watch(() => props.cardData, (newData) => {
     }
 }, { deep: true, immediate: true });
 
-// 【新增】监听正面数量变化（仅背面需要）
-watch(() => props.cardData.quantity, (newQuantity) => {
-    if (props.side === 'back' && newQuantity !== undefined) {
-        console.log(`🔄 ${props.side}面数量同步更新:`, newQuantity);
-        // 触发组件重新渲染，确保显示最新的数量
-        // 不需要直接修改sideCardData.quantity，因为quantity计算属性会直接从props获取
-    }
-});
-
 // 监听sideCardData的类型变化，同步更新currentSideType
 watch(() => sideCardData.type, (newType) => {
     if (newType !== currentSideType.value) {
@@ -438,25 +283,6 @@ const currentFormConfig = computed((): CardTypeConfig | null => {
 });
 
 // 表单操作状态
-const newStringValue = ref('');
-const footerIconLoading = ref(false);
-const rootImages = ref<ExtendedTreeOption[]>([]);
-const workspaceRootPath = ref('');
-const footerIconOptions = computed(() => rootImages.value
-    .filter(img => img.relativePath)
-    .map(img => ({
-        label: img.label,
-        value: img.relativePath as string
-    }))
-);
-const footerIconPath = computed({
-    get: () => sideCardData.footer_icon_path || '',
-    set: (value: string | null) => {
-        const nextValue = value || '';
-        sideCardData.footer_icon_path = nextValue;
-        updateSideData('footer_icon_path', nextValue);
-    }
-});
 const investigatorFooterType = computed({
     get: () => sideCardData.investigator_footer_type || 'normal',
     set: (value: string) => {
@@ -485,7 +311,8 @@ const getScenarioCard = (ensure = true) => {
     return sideCardData.scenario_card;
 };
 
-const scenarioGroups = computed(() => {
+type ScenarioGroup = { tokens?: string[]; text?: string };
+const scenarioGroups = computed<ScenarioGroup[]>(() => {
     if (!showScenarioTokenGroups.value) return [];
     const scenarioCard = getScenarioCard();
     if (!Array.isArray(scenarioCard.groups)) {
@@ -516,7 +343,7 @@ const getAvailableScenarioTokens = (excludeIndex?: number) => {
 
 const hasAvailableScenarioTokens = computed(() => getAvailableScenarioTokens().length > 0);
 
-const commitScenarioGroups = (groups: Array<{ tokens?: string[]; text?: string }>) => {
+const commitScenarioGroups = (groups: ScenarioGroup[]) => {
     if (!showScenarioTokenGroups.value) return;
     const scenarioCard = getScenarioCard();
     scenarioCard.groups = groups.map(group => ({
@@ -534,6 +361,7 @@ const addScenarioGroup = () => {
     }))];
     nextGroups.push({ tokens: [], text: '' });
     commitScenarioGroups(nextGroups);
+    emit('select-text', 'group-' + (nextGroups.length - 1));
 };
 
 const updateScenarioGroupTokens = (index: number, tokens: string[]) => {
@@ -564,6 +392,7 @@ const updateScenarioGroupText = (index: number, text: string) => {
     commitScenarioGroups(nextGroups);
 };
 
+const groupRevision = ref(0);
 const removeScenarioGroup = (index: number) => {
     if (!showScenarioTokenGroups.value) return;
     const nextGroups = scenarioGroups.value.filter((_, idx) => idx !== index)
@@ -572,13 +401,20 @@ const removeScenarioGroup = (index: number) => {
             text: group.text || ''
         }));
     commitScenarioGroups(nextGroups);
+    groupRevision.value++;
+    emit('select-text', nextGroups.length ? 'group-' + Math.min(index, nextGroups.length - 1) : '');
 };
 
 // 文本边界编辑器模态状态
 const showTextBoundaryModal = ref(false);
+const layoutSpace = ref(460);
+function measureLayoutSpace(event: MouseEvent) {
+    const {top, bottom} = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    layoutSpace.value = Math.min(460, Math.max(top, window.innerHeight - bottom) - 24);
+}
 
-// 插画布局编辑器折叠状态（默认收起）
-const illustrationLayoutCollapsed = ref<string[]>([]);
+const canReplaceArt = computed(() => currentFormConfig.value?.fields.some(f => f.key === 'use_external_image'));
+const useExternal = computed(() => canReplaceArt.value && Number(sideCardData.use_external_image) === 1);
 
 // 工具函数：获取深层嵌套值
 const getDeepValue = (obj: any, path: string) => {
@@ -596,6 +432,10 @@ const getDeepValue = (obj: any, path: string) => {
 
 // 工具函数：获取字段值
 const getFieldValue = (field: FormField) => {
+    // 旧场景、密谋卡的正面常省略 is_back。与制图器一致，仅在读取时补默认值。
+    if (field.key === 'is_back' && (sideCardData.type === '场景卡' || sideCardData.type === '密谋卡')) {
+        return sideCardData.is_back ?? false;
+    }
     if (field.index !== undefined) {
         const array = getDeepValue(sideCardData, field.key);
         if (Array.isArray(array)) {
@@ -633,63 +473,21 @@ const visibleFields = computed(() => {
     if (!currentFormConfig.value) return [];
 
     return currentFormConfig.value.fields.filter(field => {
+        if (['encounter_group', 'build_code', 'encounter_group_number', 'quantity', 'card_number', 'footer_icon_path'].includes(field.key)) return false;
+        // 签名替换关系属于整张卡，导出时从正面读取。
+        if (field.key === 'signature_variant' || field.key === 'signature_base') {
+            if (props.side !== 'front') return false;
+            if (field.key === 'signature_base') return !!(sideCardData.signature_variant || sideCardData.signature_base);
+        }
         if (!field.showCondition) return true;
         return checkShowCondition(field.showCondition);
     });
 });
 
-const getRelativePath = (absolutePath: string, rootPath: string): string => {
-    if (!absolutePath || !rootPath) return '';
-    const normalizedAbsolute = absolutePath.replace(/\\/g, '/');
-    const normalizedRoot = rootPath.replace(/\\/g, '/');
-    if (normalizedAbsolute.startsWith(normalizedRoot)) {
-        const relative = normalizedAbsolute.slice(normalizedRoot.length);
-        return relative.startsWith('/') ? relative.slice(1) : relative;
-    }
-    return absolutePath;
-};
-
-const extractRootImages = (rootNode: TreeOption, rootPath: string): ExtendedTreeOption[] => {
-    const images: ExtendedTreeOption[] = [];
-    if (rootNode.children) {
-        for (const child of rootNode.children) {
-            if (child.type === 'image' && child.path && child.label.toLowerCase().endsWith('.png')) {
-                const relativePath = getRelativePath(child.path, rootPath);
-                images.push({
-                    label: child.label,
-                    key: child.key,
-                    type: child.type,
-                    path: child.path,
-                    relativePath
-                });
-            }
-        }
-    }
-    return images.sort((a, b) => a.label.localeCompare(b.label));
-};
-
-const loadFooterIconOptions = async () => {
-    footerIconLoading.value = true;
-    try {
-        const fileTree = await WorkspaceService.getFileTree();
-        workspaceRootPath.value = fileTree.fileTree?.path || '';
-        rootImages.value = extractRootImages(fileTree.fileTree, workspaceRootPath.value);
-    } catch (error: any) {
-        console.warn('加载页脚图标失败', error);
-        message.warning(t('common.messages.operationFailed'));
-    } finally {
-        footerIconLoading.value = false;
-    }
-};
-
 watch(currentSideType, (newType) => {
     if (newType === '调查员' && !sideCardData.investigator_footer_type) {
         investigatorFooterType.value = 'normal';
     }
-});
-
-onMounted(() => {
-    loadFooterIconOptions();
 });
 
 const buildFieldRows = (fields: FormField[]) => {
@@ -733,6 +531,9 @@ const buildFieldRows = (fields: FormField[]) => {
     return rows;
 };
 
+// 元数据始终排在基础信息末尾，原卡选择仅在需要关联时显示。
+const metadataKeys = new Set(['victory', 'victory_text', 'signature_variant']);
+
 const fieldGroupTabs = computed<FieldGroupTab[]>(() => {
     if (!currentFormConfig.value) return [];
 
@@ -741,21 +542,78 @@ const fieldGroupTabs = computed<FieldGroupTab[]>(() => {
 
     const tabs = groups
         .map(group => {
-            const matchedFields = visibleFields.value.filter(field => group.fields.includes(field.key));
+            const matchedFields = visibleFields.value.filter(field => !usedKeys.has(field.key) && group.fields.includes(field.key));
+            if (group.key === 'art') {
+                matchedFields.forEach(field => usedKeys.add(field.key));
+                const fields = matchedFields.filter(field => {
+                    if (field.key === 'use_external_image') return false;
+                    if (useExternal.value) return field.key === 'external_image';
+                    return field.key !== 'external_image';
+                }).map(f => f.type === 'image' ? {...f, layout: 'full' as const} : f);
+                return { key: group.key, fields } as FieldGroupTab;
+            }
+            if (group.key === 'basic') {
+                // 卡名和职阶优先。只调整展示用副本。
+                const hasClass = matchedFields.some(f => f.type === 'class-selector');
+                const rank = (field: FormField) => {
+                    if (hasClass && field.key === 'name') return -2;
+                    if (field.type === 'class-selector') return -1;
+                    if (field.key === 'victory') return 1;
+                    if (field.key === 'victory_text') return 2;
+                    if (field.key === 'signature_variant') return 3;
+                    if (field.key === 'signature_base') return 4;
+                    return 0;
+                };
+                matchedFields.sort((a, b) => rank(a) - rank(b));
+                if (hasClass && matchedFields[0].key === 'name') {
+                    const layout = sideCardData.class === '多职阶' ? 'full' : 'half';
+                    matchedFields[0] = { ...matchedFields[0], layout };
+                    matchedFields[1] = { ...matchedFields[1], layout };
+                    if (matchedFields[2]?.key === 'subtitle') {
+                        matchedFields[2] = { ...matchedFields[2], layout: 'full' };
+                    }
+                }
+            }
             matchedFields.forEach(field => usedKeys.add(field.key));
             return { key: group.key, fields: matchedFields } as FieldGroupTab;
         })
-        .filter(group => group.fields.length > 0);
+        .filter(group => group.fields.length > 0 || group.key === 'art' || group.key === 'basic');
 
     const otherFields = visibleFields.value.filter(field => !usedKeys.has(field.key));
     if (otherFields.length > 0) {
         tabs.push({ key: 'other', fields: otherFields });
     }
 
+    if (props.shared) {
+        if (currentSideType.value === '调查员' || currentSideType.value === '调查员背面') {
+            tabs.push({ key: 'deck', fields: [] });
+        }
+        tabs.push({ key: 'tts', fields: [] });
+    }
     return tabs;
 });
 
+const textPanelId = useId();
+const textFields = computed(() => fieldGroupTabs.value.find(group => group.key === 'text')?.fields || []);
+const textTabs = computed(() => [
+    ...textFields.value.map(field => ({
+        key: field.key,
+        label: field.name.replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim(),
+        filled: !!String(getFieldValue(field) ?? '').trim()
+    })),
+    ...scenarioGroups.value.map((group, index) => ({
+        key: 'group-' + index, label: t('cardEditor.scenarioGroups.groupLabel', { index: index + 1 }),
+        filled: !!group.text?.trim()
+    }))
+]);
+const textIndex = computed(() => Math.max(0, textTabs.value.findIndex(item => item.key === props.textKey)));
+const textField = computed(() => textFields.value[textIndex.value]);
+const groupIndex = computed(() => textIndex.value - textFields.value.length);
+const selectedGroup = computed(() => scenarioGroups.value[groupIndex.value]);
+
 const activeFieldGroup = ref<string>('');
+const visibleGroup = computed(() => fieldGroupTabs.value.filter(tab =>
+    tab.key === activeFieldGroup.value && tab.key !== 'deck' && tab.key !== 'tts'));
 
 const resolveActiveFieldGroup = (candidate?: string) => {
     const tabs = fieldGroupTabs.value;
@@ -783,6 +641,7 @@ watch(
 );
 
 watch(activeFieldGroup, (val, oldVal) => {
+    showTextBoundaryModal.value = false;
     if (val !== oldVal) {
         emit('update:active-field-group', val);
     }
@@ -791,20 +650,29 @@ watch(activeFieldGroup, (val, oldVal) => {
 const fieldGroupRows = computed<Record<string, FormField[][]>>(() => {
     const rowsMap: Record<string, FormField[][]> = {};
     fieldGroupTabs.value.forEach(tab => {
-        rowsMap[tab.key] = buildFieldRows(tab.fields);
+        if (tab.key === 'text') return;
+        const rows = buildFieldRows(tab.fields.filter(f => !statKeys.has(f.key) &&
+            !metadataKeys.has(f.key) && f.key !== 'signature_base'));
+        if (tab.key === 'basic') {
+            // 数值单独排成完整的行，避免挤入特性、关联卡或胜利点所在的行。
+            const stats = tab.fields.filter(f => dialKeys.has(f.key));
+            const slots = tab.fields.filter(f => f.type === 'slot-selector');
+            const traits = rows.findIndex(row => row.some(field => field.key === 'traits'));
+            rows.splice(traits < 0 ? rows.length : traits + 1, 0, ...[stats, slots].filter(row => row.length));
+            const metadata = tab.fields.filter(f => metadataKeys.has(f.key));
+            const base = tab.fields.find(f => f.key === 'signature_base');
+            // 调查员的两项关联设置在同一行，窄屏由网格自动换行。
+            const last = rows[rows.length - 1];
+            if (last?.length === 1 && last[0].key === 'duplicate_of' &&
+                metadata.length === 1 && metadata[0].key === 'signature_variant') {
+                last.push(metadata[0]);
+            } else if (metadata.length) rows.push(metadata);
+            if (base) rows.push([base]);
+        }
+        rowsMap[tab.key] = rows;
     });
     return rowsMap;
 });
-
-const getFieldLayoutClass = (layout: string = 'full') => {
-    const classMap = {
-        'half': 'layout-half',
-        'third': 'layout-third',
-        'quarter': 'layout-quarter',
-        'full': 'layout-full'
-    };
-    return classMap[layout] || 'layout-full';
-};
 
 // 表单操作方法
 const setFieldValue = (field: FormField, value: any) => {
@@ -813,6 +681,13 @@ const setFieldValue = (field: FormField, value: any) => {
         // 对于带索引的字段，传递完整的字段标识符
         updateSideData(`${field.key}[${field.index}]`, value);
     } else {
+        if (field.key === 'signature_variant' && !value && sideCardData.signature_base) {
+            sideCardData.signature_base = '';
+            updateSideData('signature_base', '');
+        }
+        if (field.key === 'picture_base64' && value !== sideCardData.picture_base64 && sideCardData.picture_layout) {
+            updateSideData('picture_layout', {mode: 'auto'});
+        }
         setDeepValue(sideCardData, field.key, value);
         // 通知父组件数据变化
         updateSideData(field.key, value);
@@ -873,53 +748,6 @@ const removeMultiSelectItem = (field: FormField, index: number) => {
     }
 };
 
-const addStringArrayItem = (field: FormField) => {
-    if (!newStringValue.value.trim()) return;
-    let currentArray = getFieldValue(field);
-    if (!Array.isArray(currentArray)) {
-        currentArray = [];
-    }
-    currentArray.push(newStringValue.value.trim());
-    setFieldValue(field, currentArray);
-    newStringValue.value = '';
-};
-
-const removeStringArrayItem = (field: FormField, index: number) => {
-    const currentArray = getFieldValue(field);
-    if (Array.isArray(currentArray)) {
-        currentArray.splice(index, 1);
-        setFieldValue(field, currentArray);
-    }
-};
-
-const moveStringArrayItemUp = (field: FormField, index: number) => {
-    if (index <= 0) return;
-    const currentArray = getFieldValue(field);
-    if (Array.isArray(currentArray)) {
-        const item = currentArray[index];
-        currentArray.splice(index, 1);
-        currentArray.splice(index - 1, 0, item);
-        setFieldValue(field, currentArray);
-    }
-};
-
-const moveStringArrayItemDown = (field: FormField, index: number) => {
-    const currentArray = getFieldValue(field);
-    if (!Array.isArray(currentArray) || index >= currentArray.length - 1) return;
-    const item = currentArray[index];
-    currentArray.splice(index, 1);
-    currentArray.splice(index + 1, 0, item);
-    setFieldValue(field, currentArray);
-};
-
-const editStringArrayItem = (field: FormField, index: number, newValue: string) => {
-    const currentArray = getFieldValue(field);
-    if (Array.isArray(currentArray) && index >= 0 && index < currentArray.length) {
-        currentArray[index] = newValue;
-        setFieldValue(field, currentArray);
-    }
-};
-
 // 更新语言
 const updateLanguage = (value: string) => {
     sideCardData.language = value;
@@ -930,7 +758,7 @@ const updateLanguage = (value: string) => {
 const onCardTypeChange = (newType: string) => {
     // 保留需要保留的字段（移除quantity，因为现在是共享的）
     const hiddenFields = ['id', 'created_at', 'version', 'type', 'name', 'language', 'footer_copyright', 'footer_icon_path', 'investigator_footer_type'];
-    const newData = {};
+    const newData: Record<string, unknown> = {};
 
     hiddenFields.forEach(field => {
         if (sideCardData[field] !== undefined) {
@@ -966,27 +794,7 @@ const onCardTypeChange = (newType: string) => {
     emit('trigger-preview');
 };
 
-// 更新插画布局
-const updateIllustrationLayout = (newLayout: string) => {
-    sideCardData.picture_layout = newLayout;
-    updateSideData('picture_layout', newLayout);
-};
-
-// 切换插画布局编辑器显示状态
-const toggleIllustrationLayout = () => {
-    if (illustrationLayoutCollapsed.value.includes('illustration')) {
-        illustrationLayoutCollapsed.value = [];
-    } else {
-        illustrationLayoutCollapsed.value = ['illustration'];
-    }
-};
-
-// 展开插画布局编辑器（用于导航跳转）
-const expandIllustrationLayout = () => {
-    if (!illustrationLayoutCollapsed.value.includes('illustration')) {
-        illustrationLayoutCollapsed.value = ['illustration'];
-    }
-};
+const updateIllustrationLayout = (layout: object) => updateSideData('picture_layout', layout);
 
 // 更新文本边界
 const updateTextBoundary = (newBoundary: any) => {
@@ -1018,75 +826,62 @@ const applyLocationToOtherSide = () => {
     message.success(t('cardEditor.locationActions.applySuccess'));
 };
 
-// Section refs (用于父组件导航定位)
-const cardTypeSection = ref<HTMLElement | null>(null);
-const propertiesSection = ref<HTMLElement | null>(null);
-const illustrationSection = ref<HTMLElement | null>(null);
-const textLayoutSection = ref<HTMLElement | null>(null);
-const cardInfoSection = ref<HTMLElement | null>(null);
-
-// 函数 refs：捕获组件的 $el (DOM 元素) 而不是组件实例
-const setCardTypeSection = (el: any) => {
-    cardTypeSection.value = el?.$el ?? el;
-};
-
-const setPropertiesSection = (el: any) => {
-    propertiesSection.value = el?.$el ?? el;
-};
-
-const setTextLayoutSection = (el: any) => {
-    textLayoutSection.value = el?.$el ?? el;
-};
-
-const setCardInfoSection = (el: any) => {
-    cardInfoSection.value = el?.$el ?? el;
-};
-
-// 暴露section refs给父组件用于导航
-defineExpose({
-    cardTypeSection,
-    propertiesSection,
-    illustrationSection,
-    textLayoutSection,
-    cardInfoSection,
-    expandIllustrationLayout  // 暴露展开方法
-});
 </script>
 
 <style scoped>
 .card-side-editor {
+    container-type: inline-size;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 15px;
+}
+.card-side-editor > :deep(.n-tabs .n-tabs-nav-scroll-content) {
+    height: var(--pane-header-h);
+    box-sizing: border-box;
+}
+.card-side-editor :deep(.n-tabs-tab-pad) { width: clamp(14px, 3.5cqi, 28px); }
+.card-side-editor :deep(.n-tabs-tab--active) { font-weight: 600; }
+.group-short { display: none; }
+@container (max-width: 465px) {
+    .group-short { display: inline; }
+    .group-name { display: none; }
+    .card-side-editor :deep(.n-tabs-tab) { font-size: var(--fs-sm); }
+    .card-side-editor :deep(.n-tabs-tab-pad) { width: clamp(8px, 4cqi, 16px); }
+}
+.card-side-editor :deep(.n-form-item-label) { font-size: var(--fs-sm); }
+.card-side-editor :deep(.n-form-item-label__text) { min-width: 0; }
+
+.card-basics {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: 12px 16px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--line);
 }
 
-.form-card {
-    background: rgba(255, 255, 255, 0.8);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-    transition: box-shadow 0.2s ease;
+@container (min-width: 368px) {
+    .card-basics:has(> :nth-child(3)) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+    }
 }
 
-.form-card:hover {
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
-}
-
-.card-props-fade-enter-active,
-.card-props-fade-leave-active {
-    transition: opacity 0.16s ease, transform 0.16s ease;
-}
-
-.card-props-fade-enter-from,
-.card-props-fade-leave-to {
-    opacity: 0;
-    transform: translateY(6px);
+@container (max-width: 367px) {
+    .card-basics:has(> :nth-child(3)) {
+        grid-template-columns: 1fr 1fr;
+    }
+    .card-basics > :nth-child(2) {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+    .card-basics:not(:has(> :nth-child(3))) > :first-child {
+        grid-column: 1 / -1;
+    }
 }
 
 .form-row {
     display: flex;
-    gap: 16px;
-    margin-bottom: 16px;
+    gap: var(--sp4);
+    margin-bottom: var(--sp3);
     align-items: flex-start;
     /* 移动端优化 */
     flex-wrap: wrap;
@@ -1115,12 +910,6 @@ defineExpose({
 
 /* 响应式设计 */
 @media (max-width: 768px) {
-    .card-side-editor {
-        /* 确保移动端有足够的空间进行滚动 */
-        min-height: 100%;
-        padding-bottom: 40px; /* 为底部操作按钮留出空间 */
-    }
-
     .form-row {
         flex-direction: column;
         gap: 12px; /* 移动端减少间距 */
@@ -1135,9 +924,6 @@ defineExpose({
         width: 100%; /* 确保移动端占满宽度 */
     }
 
-    .form-card {
-        margin-bottom: 16px; /* 移动端减少卡片间距 */
-    }
 
     /* 移动端表单字段优化 */
     .form-field {
@@ -1146,61 +932,157 @@ defineExpose({
     }
 }
 
-.scenario-groups-section {
-    margin-top: 16px;
-    padding: 12px;
-    border: 1px dashed rgba(0, 0, 0, 0.08);
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.65);
+.text-fields {
+    --body-min-height: clamp(156px, 26dvh, 290px);
+    padding-top: 2px;
 }
-
-.scenario-groups-header {
+.layout-action, .text-actions, .group-controls {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    margin-bottom: 8px;
     gap: 8px;
-    flex-wrap: wrap;
+}
+.layout-action { flex-wrap: wrap; margin-bottom: 10px; }
+.text-actions { margin-left: auto; gap: 12px; }
+.text-pane { min-width: 0; }
+.group-controls { margin-bottom: 8px; }
+@container (min-width: 451px) and (max-width: 591px) {
+    .layout-action:has(.text-tabs button:nth-child(4)) .layout-caption { display: none; }
+    .layout-action:has(.text-tabs button:nth-child(4)) :deep(.text-tabs button) { padding-inline: 6px; }
+}
+@container (max-width: 450px) {
+    .layout-action :deep(.text-tabs) { width: 100%; }
+    .layout-action :deep(.text-tabs button) { flex-basis: 40%; }
+}
+.boundary-settings {
+    width: min(400px, calc(100vw - 24px));
+    position: relative;
+    padding: 14px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.close-boundary { position: absolute; top: 12px; right: 8px; }
+
+
+/* 同一分组使用相同的标签位置和列间距。 */
+.basic-fields, .info-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px 16px;
 }
 
-.scenario-groups-title {
-    font-weight: 600;
-    color: #333;
+.basic-fields .form-row { margin: 0; gap: 10px 16px; }
+.basic-fields .form-row:not(.compact-row, .stat-strip, .slot-row),
+.info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-
-.scenario-groups-hint {
-    color: #888;
-    font-size: 12px;
+.basic-fields .form-field:only-child, .info-wide { grid-column: 1 / -1; }
+.basic-fields .metadata-row > :only-child :deep(.n-select) { max-width: 100%; }
+.basic-fields .compact-row {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 12px;
 }
-
-.scenario-group-card {
-    border: 1px solid rgba(0, 0, 0, 0.08);
-    border-radius: 8px;
-    padding: 12px;
-    background: rgba(255, 255, 255, 0.75);
-    margin-bottom: 10px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+/* Keep points, an optional override and the signature variant together. */
+.basic-fields .compact-row.metadata-row {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(100px, .7fr) minmax(0, 1.5fr);
+    gap: 8px 12px;
 }
-
-.scenario-group-card__header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 10px;
+.basic-fields .compact-row.metadata-row:has(> :nth-child(3)) {
+    grid-template-columns: minmax(100px, .7fr) minmax(0, 1.4fr) minmax(124px, 1fr);
 }
-
-.scenario-group-card__title {
-    font-weight: 600;
+@container (max-width: 415px) {
+    .basic-fields .compact-row.metadata-row:has(> :nth-child(3)) {
+        grid-template-columns: minmax(100px, .7fr) minmax(0, 1.4fr);
+    }
+    .basic-fields .compact-row.metadata-row > :nth-child(3) {
+        grid-column: 1 / -1;
+    }
 }
-
-.scenario-groups-add {
-    margin-top: 4px;
+@container (max-width: 270px) {
+    .basic-fields .compact-row.metadata-row,
+    .basic-fields .compact-row.metadata-row:has(> :nth-child(3)) {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
-
-.scenario-groups-exhausted {
-    margin-top: 6px;
-    color: #a0a0a0;
-    font-size: 12px;
-    text-align: center;
+.card-side-editor :deep(.n-form-item-label) {
+    padding-bottom: 4px;
+    color: var(--fg-2);
+    font-weight: 500;
+    line-height: 18px;
 }
+.card-side-editor :deep(.n-input-number) { width: 100%; }
+.basic-fields :deep(.field-label) { gap: 3px; }
+.card-side-editor :deep(.n-form-item-blank) { min-width: 0; }
+@container (max-width: 415px) {
+    .basic-fields .form-row:not(.compact-row, .stat-strip, .slot-row), .info-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .basic-fields .compact-row {
+        grid-auto-flow: row;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 12px;
+    }
+}
+@container (max-width: 680px) {
+    .basic-fields:lang(en) .form-row:not(.compact-row, .stat-strip, .slot-row), .info-grid:lang(en) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.basic-fields .form-row.stat-strip {
+    display: grid;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0;
+    padding: 4px 2px;
+    background: var(--bg-3);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+}
+.stat-strip .form-field {
+    position: relative;
+    box-sizing: border-box;
+    padding-inline: 2px;
+}
+.stat-strip .form-field + .form-field::before {
+    content: '';
+    position: absolute;
+    inset: 26% auto 26% -1px;
+    border-left: 1px solid var(--line);
+}
+.investigator-stats .form-field:nth-child(5)::before,
+.enemy-stats .form-field:nth-child(4)::before {
+    inset-block: 10%;
+    border-color: var(--line-2);
+}
+@container (max-width: 309px) {
+    .basic-fields .form-row.investigator-stats,
+    .basic-fields .form-row.enemy-stats {
+        grid-auto-flow: row;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        row-gap: 4px;
+    }
+    .basic-fields .form-row.enemy-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .investigator-stats .form-field:nth-child(n+5),
+    .enemy-stats .form-field { grid-column: span 2; }
+    .enemy-stats .form-field:nth-child(n+4) { grid-column: span 3; }
+    .investigator-stats .form-field:nth-child(5)::before,
+    .enemy-stats .form-field:nth-child(4)::before { display: none; }
+}
+.basic-fields .form-row.slot-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: clamp(8px, 3cqi, 16px);
+}
+.info-grid { padding-top: 12px; }
+.art-heading { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; font-size:12px; }
+.art-heading:not(:empty) { margin-bottom:14px; }
+.art-fields .form-row { margin-bottom:12px; }
+.art-fields .credits { border-top:1px solid var(--line); margin-top:16px; }
+.art-fields .layout-full { min-width:0; width:100%; }
 </style>

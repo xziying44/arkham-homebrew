@@ -10,6 +10,22 @@
       </div>
 
       <div v-else class="settings-sections">
+        <section class="settings-section ai-entry">
+          <div>
+            <h3>{{ aiTitle }}</h3>
+            <p>{{ locale === 'en' ? 'Translate card text with a local model or cloud API. Review prompts and set terminology for this workspace.'
+              : '用本地模型或云端 API 翻译卡牌文本，查看提示词并设置当前工作区的术语。' }}</p>
+          </div>
+          <n-button type="primary" secondary @click="aiOpen = true">
+            <template #icon><n-icon :component="OptionsOutline" /></template>
+            {{ locale === 'en' ? 'AI settings' : '配置 AI' }}
+          </n-button>
+        </section>
+        <n-modal v-model:show="aiOpen" preset="card" style="width:min(640px,94vw);max-height:92dvh;overflow:auto"
+          :title="aiTitle" :closable="!aiBusy" :mask-closable="false" :close-on-esc="!aiBusy">
+          <AiSettings v-if="aiOpen" @busy="aiBusy = $event" />
+        </n-modal>
+
         <!-- GitHub图床设置 -->
         <div class="settings-section">
           <h3>{{ $t('settings.sections.github.title') }}</h3>
@@ -88,8 +104,12 @@
               <button @click="refreshDirectories" :disabled="refreshingDirs" class="refresh-btn">
                 {{ refreshingDirs ? $t('common.buttons.loading') : $t('common.buttons.refresh') }}
               </button>
+              <CardIconEditor kind="encounter" :disabled="selectedEncounterGroupsDir !== savedEncounterDir" @saved="refreshDirectories" />
             </div>
-            <span v-if="selectedEncounterGroupsDir" class="setting-description">
+            <span v-if="selectedEncounterGroupsDir !== savedEncounterDir" class="setting-description">
+              {{ $t('cardEditor.icons.saveDirectory') }}
+            </span>
+            <span v-else-if="selectedEncounterGroupsDir" class="setting-description">
               {{ $t('settings.sections.workspace.relativePath', { path: selectedEncounterGroupsDir }) }}
             </span>
           </div>
@@ -106,6 +126,7 @@
               <button @click="refreshDirectories" :disabled="refreshingDirs" class="refresh-btn">
                 {{ refreshingDirs ? $t('common.buttons.loading') : $t('common.buttons.refresh') }}
               </button>
+              <CardIconEditor kind="footer" :value="selectedFooterIcon" @saved="useFooterIcon" />
             </div>
             <span class="setting-description">{{ $t('settings.sections.workspace.footerIconDesc') }}</span>
             <span v-if="selectedFooterIcon" class="setting-description">
@@ -160,7 +181,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, onUnmounted, watch } from 'vue'; // 添加 onUnmounted
+import CardIconEditor from '@/components/CardIconEditor.vue';
+import AiSettings from '@/components/AiSettings.vue';
+import { OptionsOutline } from '@vicons/ionicons5';
+import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue'; // 添加 onUnmounted
 import { useI18n } from 'vue-i18n';
 import { ConfigService, WorkspaceService } from '@/api';
 import { GitHubService } from '@/api/github-service';
@@ -173,7 +197,10 @@ interface ExtendedTreeOption extends TreeOption {
 }
 
 // 国际化
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const aiOpen = ref(false);
+const aiBusy = ref(false);
+const aiTitle = computed(() => locale.value === 'en' ? 'AI translation' : 'AI 翻译');
 
 // 响应式数据
 const loading = ref(true);
@@ -213,6 +240,7 @@ const workspaceRootPath = ref('');
 
 // 选中的相对路径
 const selectedEncounterGroupsDir = ref('');
+const savedEncounterDir = ref('');
 const selectedFooterIcon = ref('');
 
 /**
@@ -226,6 +254,7 @@ const handleLanguageChange = () => {
  * 键盘快捷键处理
  */
 const handleKeydown = async (event: KeyboardEvent) => {
+  if (aiOpen.value) return;
   // Ctrl+S 保存
   if ((event.ctrlKey || event.metaKey) && event.code === 'KeyS') {
     event.preventDefault();
@@ -280,7 +309,7 @@ const loadSettings = async () => {
     });
 
     // 设置选中的相对路径值
-    selectedEncounterGroupsDir.value = config.encounter_groups_dir;
+    savedEncounterDir.value = selectedEncounterGroupsDir.value = config.encounter_groups_dir;
     selectedFooterIcon.value = config.footer_icon_dir;
   } catch (err: any) {
     console.warn('加载配置失败，使用默认配置:', err);
@@ -379,7 +408,7 @@ const loadDirectories = async () => {
     // 提取所有目录（包含相对路径）
     directories.value = extractDirectories(fileTree.fileTree, workspaceRootPath.value);
 
-    // 提取根目录下的PNG图片（包含相对路径）
+    // 提取工作区根目录中的图标
     rootImages.value = extractRootImages(fileTree.fileTree, workspaceRootPath.value);
   } catch (err: any) {
     console.warn('加载目录列表失败:', err);
@@ -441,7 +470,7 @@ const extractRootImages = (rootNode: TreeOption, rootPath: string): ExtendedTree
   if (rootNode.children) {
     for (const child of rootNode.children) {
       // 只查找根目录下的直接子文件，且类型为image
-      if (child.type === 'image' && child.path && child.label.toLowerCase().endsWith('.png')) {
+      if (child.type === 'image' && child.path && /\.(png|svg)$/i.test(child.label)) {
         const relativePath = getRelativePath(child.path, rootPath);
         images.push({
           label: child.label,
@@ -480,6 +509,12 @@ const onDirectoryChange = () => {
 /**
  * 图片选择变化处理
  */
+const useFooterIcon = (path: string) => {
+  selectedFooterIcon.value = path;
+  onImageChange();
+  void refreshDirectories();
+};
+
 const onImageChange = () => {
   config.footer_icon_dir = selectedFooterIcon.value;
 };
@@ -506,7 +541,7 @@ const saveSettings = async () => {
     await ConfigService.saveConfig(configToSave);
 
     // 更新本地配置
-    config.encounter_groups_dir = selectedEncounterGroupsDir.value;
+    savedEncounterDir.value = config.encounter_groups_dir = selectedEncounterGroupsDir.value;
     config.footer_icon_dir = selectedFooterIcon.value;
 
     successMessage.value = t('settings.messages.saveSuccess');
@@ -582,10 +617,11 @@ watch(() => githubConfig.github_token, () => {
 
 <style scoped>
 .settings-container {
+  box-sizing: border-box;
   padding: 2rem;
   height: 100%;
   overflow-y: auto;
-  background: #f8f9fa;
+  background: var(--bg-3);
 }
 
 .settings-content {
@@ -594,7 +630,7 @@ watch(() => githubConfig.github_token, () => {
 }
 
 .settings-content h2 {
-  color: #2c3e50;
+  color: var(--fg);
   margin-bottom: 2rem;
   font-size: 1.5rem;
 }
@@ -605,14 +641,14 @@ watch(() => githubConfig.github_token, () => {
   align-items: center;
   justify-content: center;
   padding: 4rem;
-  color: #6c757d;
+  color: var(--fg-2);
 }
 
 .loading-spinner {
   width: 40px;
   height: 40px;
-  border: 3px solid #e9ecef;
-  border-top: 3px solid #3498db;
+  border: 3px solid var(--line);
+  border-top: 3px solid var(--blue);
   border-radius: 50%;
   animation: spin 1s linear infinite;
   margin-bottom: 1rem;
@@ -634,20 +670,32 @@ watch(() => githubConfig.github_token, () => {
 }
 
 .settings-section {
-  background: white;
+  min-width: 0;
+  background: var(--bg-2);
   border-radius: 12px;
   padding: 1.5rem;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--line);
 }
 
 .settings-section h3 {
-  color: #34495e;
+  color: var(--fg);
   margin: 0 0 1.5rem 0;
   font-size: 1.1rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
+
+.settings-section.ai-entry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.ai-entry > div { flex: 1 1 280px; }
+.ai-entry h3 { margin: 0 0 6px; }
+.ai-entry p { margin: 0; color: var(--fg-2); font-size: var(--fs-sm); }
 
 .setting-item {
   display: flex;
@@ -662,7 +710,7 @@ watch(() => githubConfig.github_token, () => {
 }
 
 .setting-item label {
-  color: #2c3e50;
+  color: var(--fg);
   font-weight: 500;
   font-size: 0.9rem;
 }
@@ -671,7 +719,10 @@ watch(() => githubConfig.github_token, () => {
 .setting-item input[type="password"],
 .setting-item select {
   padding: 0.5rem;
-  border: 2px solid #e1e8ed;
+  min-width: 0;
+  color: var(--fg);
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
   border-radius: 6px;
   font-size: 0.9rem;
 }
@@ -679,7 +730,7 @@ watch(() => githubConfig.github_token, () => {
 .setting-item input[type="text"]:focus,
 .setting-item input[type="password"]:focus,
 .setting-item select:focus {
-  border-color: #3498db;
+  border-color: var(--blue);
   outline: none;
 }
 
@@ -690,14 +741,14 @@ watch(() => githubConfig.github_token, () => {
 }
 
 .setting-description {
-  color: #6c757d;
+  color: var(--fg-2);
   font-size: 0.8rem;
   margin-top: 0.25rem;
   font-style: italic;
 }
 
 .link {
-  color: #3498db;
+  color: var(--blue);
   text-decoration: none;
 }
 
@@ -718,8 +769,8 @@ watch(() => githubConfig.github_token, () => {
 
 .verify-btn {
   padding: 0.5rem 1rem;
-  background: #3498db;
-  color: white;
+  background: var(--action);
+  color: var(--on-action);
   border: none;
   border-radius: 6px;
   cursor: pointer;
@@ -729,7 +780,7 @@ watch(() => githubConfig.github_token, () => {
 }
 
 .verify-btn:hover:not(:disabled) {
-  background: #2980b9;
+  background: var(--action-hover);
 }
 
 .verify-btn:disabled {
@@ -738,25 +789,25 @@ watch(() => githubConfig.github_token, () => {
 }
 
 .verify-btn.success {
-  background: #27ae60;
+  background: var(--green);
 }
 
 .verify-btn.success:hover {
-  background: #229954;
+  background: var(--green);
 }
 
 .verify-btn.error {
-  background: #e74c3c;
+  background: var(--red);
 }
 
 .error-hint {
-  color: #e74c3c;
+  color: var(--red);
   font-size: 0.8rem;
   font-weight: 500;
 }
 
 .success-hint {
-  color: #27ae60;
+  color: var(--green);
   font-size: 0.8rem;
   font-weight: 500;
 }
@@ -778,13 +829,15 @@ watch(() => githubConfig.github_token, () => {
 }
 
 .directory-selector select {
+  min-width: 0;
   flex: 1;
 }
 
 .refresh-btn {
   padding: 0.5rem 1rem;
-  background: #6c757d;
-  color: white;
+  background: var(--bg-3);
+  color: var(--fg-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
   border: none;
   border-radius: 6px;
   cursor: pointer;
@@ -793,7 +846,7 @@ watch(() => githubConfig.github_token, () => {
 }
 
 .refresh-btn:hover:not(:disabled) {
-  background: #5a6268;
+  background: var(--bg-4);
 }
 
 .refresh-btn:disabled {
@@ -806,10 +859,9 @@ watch(() => githubConfig.github_token, () => {
   display: flex;
   gap: 1rem;
   justify-content: flex-end;
-  padding: 1rem 0;
-  background: white;
+  background: var(--bg-2);
   border-radius: 12px;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--line);
   padding: 1.5rem;
 }
 
@@ -825,26 +877,28 @@ watch(() => githubConfig.github_token, () => {
 }
 
 .btn-primary {
-  background: #27ae60;
-  color: white;
+  background: var(--action);
+  color: var(--on-action);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: #219a52;
+  background: var(--action-hover);
 }
 
 .btn-primary:disabled {
-  background: #95a5a6;
+  background: var(--bg-4);
+  color: var(--fg-3);
   cursor: not-allowed;
 }
 
 .btn-secondary {
-  background: #6c757d;
-  color: white;
+  background: var(--bg-3);
+  color: var(--fg-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: #5a6268;
+  background: var(--bg-4);
 }
 
 .btn-secondary:disabled {
@@ -864,7 +918,7 @@ watch(() => githubConfig.github_token, () => {
   right: 20px;
   padding: 1rem 1.5rem;
   border-radius: 8px;
-  color: white;
+  color: var(--bg-2);
   font-weight: 500;
   z-index: 1000;
   max-width: 400px;
@@ -875,17 +929,17 @@ watch(() => githubConfig.github_token, () => {
 }
 
 .error-message {
-  background: #e74c3c;
+  background: var(--red);
 }
 
 .success-message {
-  background: #27ae60;
+  background: var(--green);
 }
 
 .close-error {
   background: none;
   border: none;
-  color: white;
+  color: var(--bg-2);
   font-size: 1.2rem;
   cursor: pointer;
   padding: 0;
@@ -909,6 +963,7 @@ watch(() => githubConfig.github_token, () => {
   .token-input-container,
   .repo-selector,
   .directory-selector {
+    align-items: stretch;
     flex-direction: column;
     gap: 0.5rem;
   }

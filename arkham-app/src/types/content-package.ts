@@ -3,12 +3,43 @@
 /**
  * 内容包元数据
  */
+export type SortKey = 'class' | 'type' | 'created' | 'level' | 'name'
+export interface PackageSort {
+  investigators_first?: boolean
+  keys: SortKey[]
+  newest_first: boolean
+  keep_related: boolean
+  position: 'before' | 'after'
+}
+
+export interface PackageDefaults {
+  sort?: PackageSort;
+  start_number?: number;
+  footer_copyright?: string;
+  footer_icon_path?: string;
+}
+
+export interface CardLayout {
+  range_override?: string;
+  card_number?: string;
+  quantity?: number;
+  encounter_group?: string;
+  encounter_group_number?: string;
+  footer_copyright?: string;
+  footer_icon_path?: string;
+  build_code?: string;
+}
+
 export interface ContentPackageMeta {
+  layout?: PackageDefaults;
   code: string;           // UUID生成的唯一标识ID
+  slug?: string;          // 稳定人类可读内容包标识（如 local-dev / TKXXX），用于卡牌 build_code 前缀
+  arkhambuild_image_base?: string; // 本地卡图 base URL（如 http://localhost:8080/img/arkham），导出时自动生成 image_url
+  arkhamhorror_homebrew_root?: string; // ArkhamHorror 本地图源根目录（如 .../ArkhamHorror/frontend/homebrew），AVIF 直出到此
   name: string;           // 名称
   description: string;    // 描述内容
   author: string;         // 作者
-  language: 'zh' | 'en';  // 语言
+  language: string;  // 语言
   banner_url: string;     // 封面URL
   types: PackageType[];   // 内容包类型
   status: 'draft' | 'alpha' | 'beta' | 'complete' | 'final'; // 状态，默认为final
@@ -21,7 +52,10 @@ export interface ContentPackageMeta {
  * 内容包卡牌信息
  */
 export interface ContentPackageCard {
+  layout?: CardLayout;
+  layout_image_dirty?: boolean;
   filename: string;    // 相对于工作目录的文件名
+  build_code?: string; // arkham.build / ArkhamHorror 链路使用的卡牌 code（:slug:NNN）
   version?: string;    // 卡牌版本号（读取自卡牌文件）
   front_url?: string;  // 卡牌正面图片URL（本地file://或远程http://）
   back_url?: string;   // 卡牌背面图片URL（本地file://或远程http://）
@@ -86,7 +120,7 @@ export interface CreatePackageForm {
   name: string;
   description: string;
   author: string;
-  language: 'zh' | 'en';
+  language: string;
   types: PackageType[];
   external_link: string;
   banner_url: string;
@@ -185,3 +219,8 @@ export const STATUS_OPTIONS = [
   { label: '完成版', value: 'complete' as const },
   { label: '最终版', value: 'final' as const }
 ];
+
+// 本地文件和图床对象按包隔离，避免同名卡复用另一套页脚。
+export function packageImageId(pack: ContentPackageFile) {
+  return String(pack.meta.code || pack.meta.slug || pack.path).replace(/[^a-zA-Z0-9_-]/g, '_')
+}

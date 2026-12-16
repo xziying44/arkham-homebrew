@@ -126,8 +126,8 @@ class VirtualTextBox:
         self._column_state: Optional[dict] = None
 
         self.cannot_be_line_start = {'。', '，', '！', '？', '；', '：', ':', ')', '）', '、',
-                                     '}', '】', '>', '》', '.', '!', '?', ',', '”'}
-        self.cannot_be_line_end = {'(', '（', '{', '【', '<', '《', '“'}
+                                     '}', '】', ']', '>', '》', '.', '!', '?', ',', '”'}
+        self.cannot_be_line_end = {'(', '（', '{', '【', '[', '+', '<', '《', '“'}
 
         self._update_line_bounds()
         self.cursor_x = self.current_line_left

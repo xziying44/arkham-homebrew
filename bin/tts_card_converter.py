@@ -2,7 +2,7 @@ import json
 import os
 import random
 from typing import Dict, List, Any, Optional
-from bin.tts_script_generator import TtsScriptGenerator
+from bin.tts_script_generator import TtsScriptGenerator, card_description
 
 
 class TTSCardConverter:
@@ -17,6 +17,7 @@ class TTSCardConverter:
         self.card_type_tags = {
             "调查员": ["Investigator", "PlayerCard"],
             "调查员小卡": ["PlayerCard"],
+            "遭遇小卡": ["ScenarioCard"],
             "调查员背面": ["Investigator", "PlayerCard"],
             "定制卡": ["PlayerCard"],
             "技能卡": ["PlayerCard"],
@@ -193,7 +194,7 @@ class TTSCardConverter:
                 "scaleZ": 1.15
             },
             "Nickname": card_data.get("name", ""),
-            "Description": card_data.get("subtitle", ""),
+            "Description": card_description(card_data, back_card),
             "GMNotes": gm_notes,
             "AltLookAngle": {"x": 0.0, "y": 0.0, "z": 0.0},
             "ColorDiffuse": {"r": 0.713235259, "g": 0.713235259, "b": 0.713235259},

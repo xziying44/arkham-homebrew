@@ -144,12 +144,15 @@
                                 <n-alert type="info" :title="t('common.instructions')">
                                     {{ t('deckBuilder.ttsExport.imageHost.steam.instruction') }}
                                     <template #action>
-                                        <n-button text type="primary" @click="openSteamWorkshop">
-                                            {{ t('deckBuilder.actions.openSteamWorkshop') }}
+                                        <n-button text type="primary" @click="cloudHelp">
+                                            {{ t('deckBuilder.actions.cloudHelp') }}
                                         </n-button>
                                     </template>
                                 </n-alert>
 
+                                <n-alert v-if="[ttsInfo.frontImageUrl, ttsInfo.backImageUrl].some(url => url && !isRemoteImage(url))" type="warning">
+                                    {{ t('deckBuilder.ttsExport.imageHost.steam.invalidUrl') }}
+                                </n-alert>
                                 <div class="url-inputs">
                                     <n-form-item :label="t('deckBuilder.ttsExport.imageHost.urls.frontImage')" required>
                                         <n-input-group>
@@ -394,6 +397,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue';
+import { isRemoteImage } from '@/utils/ttsImages';
 import { useMessage } from 'naive-ui';
 import { useI18n } from 'vue-i18n';
 import {
@@ -516,7 +520,7 @@ const uploadResult = ref<{
 } | null>(null);
 
 const isStep2Valid = computed(() => {
-    return ttsInfo.value.frontImageUrl && ttsInfo.value.backImageUrl;
+    return isRemoteImage(ttsInfo.value.frontImageUrl) && isRemoteImage(ttsInfo.value.backImageUrl);
 });
 
 // 第三步：生成TTS文件
@@ -595,6 +599,7 @@ const attemptSilentLogin = async () => {
 // 选择图床服务
 const selectImageHost = (type: 'steam' | 'github') => {
     imageHostType.value = type;
+    ttsInfo.value.imageSource = type;
     uploadResult.value = null; // 清空之前的上传结果
     
     // 如果选择GitHub图床且当前未登录，重新检查状态
@@ -714,9 +719,9 @@ const openExportDirectory = async () => {
     }
 };
 
-// 第二步：打开Steam Workshop
-const openSteamWorkshop = () => {
-    window.open('https://steamcommunity.com/workshop/', '_blank');
+// 第二步：打开 TTS 云管理器教程
+const cloudHelp = () => {
+    window.open('https://kb.tabletopsimulator.com/custom-content/cloud-manager/', '_blank', 'noopener,noreferrer');
 };
 
 // 第二步：上传到GitHub图床 (增强版本)
@@ -902,7 +907,7 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
 <style scoped>
 .tts-export-guide {
     flex: 1;
-    background: #f8f9fa;
+    background: var(--bg-3);
     display: flex;
     flex-direction: column;
     min-height: 0;
@@ -914,13 +919,13 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
     align-items: center;
     justify-content: flex-start;
     padding: 1rem 2rem;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
-    box-shadow: 0 4px 20px rgba(102, 126, 234, 0.3);
+    background: var(--blue);
+    color: var(--bg-2);
+    box-shadow: 0 4px 20px var(--blue-line);
 }
 
 .back-button {
-    color: white !important;
+    color: var(--bg-2) !important;
     font-size: 0.9rem;
 }
 
@@ -938,7 +943,7 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
     justify-content: center;
     margin-bottom: 3rem;
     padding: 2rem;
-    background: white;
+    background: var(--bg-2);
     border-radius: 12px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
 }
@@ -956,8 +961,8 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
     width: 50px;
     height: 50px;
     border-radius: 50%;
-    background: #e9ecef;
-    color: #6c757d;
+    background: var(--bg-3);
+    color: var(--fg-2);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -967,26 +972,26 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
 }
 
 .progress-item.active .step-number {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    color: white;
+    background: var(--blue);
+    color: var(--bg-2);
     transform: scale(1.1);
 }
 
 .progress-item.completed .step-number {
-    background: #28a745;
-    color: white;
+    background: var(--green);
+    color: var(--bg-2);
 }
 
 .step-label {
     font-weight: 500;
-    color: #2c3e50;
+    color: var(--fg);
     font-size: 0.9rem;
 }
 
 .progress-line {
     width: 120px;
     height: 3px;
-    background: #e9ecef;
+    background: var(--bg-3);
     margin: 0 1rem;
     transition: all 0.3s ease;
     position: relative;
@@ -994,12 +999,12 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
 }
 
 .progress-line.completed {
-    background: #28a745;
+    background: var(--green);
 }
 
 /* 步骤面板样式 */
 .step-panel {
-    background: white;
+    background: var(--bg-2);
     border-radius: 12px;
     padding: 2rem;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
@@ -1012,12 +1017,12 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
 
 .step-header h3 {
     margin: 0 0 1rem 0;
-    color: #2c3e50;
+    color: var(--fg);
     font-size: 1.5rem;
 }
 
 .step-description {
-    color: #6c757d;
+    color: var(--fg-2);
     font-size: 1rem;
     margin: 0;
     line-height: 1.6;
@@ -1029,7 +1034,7 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
     align-items: center;
     margin-top: 2rem;
     padding-top: 2rem;
-    border-top: 1px solid #e9ecef;
+    border-top: 1px solid var(--line);
 }
 
 /* 第一步的按钮布局 - 只有下一步按钮，居右显示 */
@@ -1074,7 +1079,7 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
 .exported-files li {
     font-family: monospace;
     font-size: 0.9rem;
-    color: #495057;
+    color: var(--fg-2);
     margin-bottom: 0.25rem;
 }
 
@@ -1084,7 +1089,7 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
 
 .uploaded-info p {
     margin: 0.25rem 0;
-    color: #495057;
+    color: var(--fg-2);
 }
 
 /* 图床选择样式优化 - 自定义选择样式 */
@@ -1102,14 +1107,14 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
 }
 
 .host-option:hover .host-content {
-    border-color: #667eea;
-    background-color: #f8f9ff;
+    border-color: var(--blue);
+    background-color: var(--fg);
 }
 
 .host-option.selected .host-content {
-    border-color: #667eea;
+    border-color: var(--blue);
     background: linear-gradient(135deg, #f8f9ff 0%, #e8edff 100%);
-    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
+    box-shadow: 0 2px 8px var(--blue-line);
 }
 
 .host-content {
@@ -1117,7 +1122,7 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
     align-items: flex-start;
     gap: 1rem;
     padding: 1.5rem;
-    border: 2px solid #e9ecef;
+    border: 2px solid var(--line);
     border-radius: 8px;
     transition: all 0.2s ease;
     position: relative;
@@ -1137,14 +1142,14 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
 
 .host-name {
     font-weight: 600;
-    color: #2c3e50;
+    color: var(--fg);
     margin-bottom: 0.5rem;
     font-size: 1rem;
 }
 
 .host-desc {
     font-size: 0.9rem;
-    color: #6c757d;
+    color: var(--fg-2);
     line-height: 1.4;
 }
 
@@ -1155,7 +1160,7 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
     width: 24px;
     height: 24px;
     font-size: 1.3rem;
-    color: #667eea;
+    color: var(--blue);
     flex-shrink: 0;
 }
 
@@ -1191,7 +1196,7 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    color: #6c757d;
+    color: var(--fg-2);
 }
 
 /* 上传进度动画 */
@@ -1201,7 +1206,7 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
 
 .progress-card {
     border: 1px solid #e0e7ff;
-    background: linear-gradient(135deg, #f8faff 0%, #f0f4ff 100%);
+    background: linear-gradient(135deg, #f8faff 0%, var(--blue-bg) 100%);
 }
 
 .progress-item {
@@ -1221,7 +1226,7 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
 
 .file-name {
     font-weight: 500;
-    color: #2c3e50;
+    color: var(--fg);
 }
 
 .file-status {
@@ -1231,19 +1236,19 @@ watch(() => props.deck.ttsInfo, (newInfo) => {
 }
 
 .file-status.waiting {
-    color: #6c757d;
+    color: var(--fg-2);
 }
 
 .file-status.uploading {
-    color: #007bff;
+    color: var(--blue);
 }
 
 .file-status.success {
-    color: #28a745;
+    color: var(--green);
 }
 
 .file-status.error {
-    color: #dc3545;
+    color: var(--red);
 }
 
 /* 旋转动画 */

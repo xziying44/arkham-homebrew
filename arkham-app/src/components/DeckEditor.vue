@@ -967,7 +967,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
     flex: 1;
     width: 100%;
     max-width: 100%;
-    background: white;
+    background: var(--bg-2);
     margin: 1rem;
     border-radius: 12px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
@@ -983,13 +983,13 @@ watch(() => props.deck, (newDeck, oldDeck) => {
     align-items: center;
     justify-content: space-between;
     padding: 1rem 1.5rem;
-    border-bottom: 1px solid #e9ecef;
-    background: #f8f9fa;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-3);
 }
 
 .panel-header h3 {
     margin: 0;
-    color: #2c3e50;
+    color: var(--fg);
     font-size: 1.1rem;
 }
 
@@ -1025,8 +1025,8 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 /* 正反面切换标签 */
 .deck-side-tabs {
     flex-shrink: 0;
-    border-bottom: 1px solid #e9ecef;
-    background: #fafafa;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg-3);
     padding: 1rem 1.5rem 0;
 }
 
@@ -1040,8 +1040,8 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 .back-sharing-controls {
     flex-shrink: 0;
     padding: 1rem 1.5rem;
-    background: #f8f9fa;
-    border-bottom: 1px solid #e9ecef;
+    background: var(--bg-3);
+    border-bottom: 1px solid var(--line);
 }
 
 .sharing-option {
@@ -1057,13 +1057,13 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 
 .sharing-title {
     font-weight: 600;
-    color: #2c3e50;
+    color: var(--fg);
     font-size: 0.95rem;
 }
 
 .sharing-desc {
     font-size: 0.8rem;
-    color: #6c757d;
+    color: var(--fg-2);
     margin-top: 0.25rem;
 }
 
@@ -1079,7 +1079,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 .shared-back-slot {
     width: 200px;
     height: 280px;
-    border: 3px dashed #667eea;
+    border: 3px dashed var(--blue);
     border-radius: 16px;
     display: flex;
     flex-direction: column;
@@ -1087,21 +1087,21 @@ watch(() => props.deck, (newDeck, oldDeck) => {
     justify-content: center;
     cursor: pointer;
     transition: all 0.3s ease;
-    background: #f8f9fa;
+    background: var(--bg-3);
     box-sizing: border-box;
 }
 
 .shared-back-slot:hover {
-    border-color: #5a67d8;
-    background: #f0f4ff;
+    border-color: var(--blue);
+    background: var(--blue-bg);
     transform: translateY(-4px);
-    box-shadow: 0 8px 25px rgba(102, 126, 234, 0.25);
+    box-shadow: 0 8px 25px var(--blue-line);
 }
 
 .shared-back-slot.has-card {
-    border: 3px solid #667eea;
-    background: white;
-    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.2);
+    border: 3px solid var(--blue);
+    background: var(--bg-2);
+    box-shadow: 0 6px 20px var(--blue-line);
 }
 
 .shared-back-info {
@@ -1118,7 +1118,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 
 /* 显著的保存按钮样式 */
 .save-button {
-    background: linear-gradient(135deg, #28a745 0%, #20c997 100%) !important;
+    background: linear-gradient(135deg, var(--green) 0%, #20c997 100%) !important;
     border: none !important;
     box-shadow: 0 4px 15px rgba(40, 167, 69, 0.3);
     transition: all 0.3s ease;
@@ -1126,7 +1126,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 }
 
 .save-button:hover {
-    background: linear-gradient(135deg, #218838 0%, #17a2b8 100%) !important;
+    background: linear-gradient(135deg, var(--green) 0%, #17a2b8 100%) !important;
     transform: translateY(-2px);
     box-shadow: 0 6px 20px rgba(40, 167, 69, 0.4);
 }
@@ -1167,7 +1167,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 .grid-slot {
     width: 140px;
     height: 200px;
-    border: 2px dashed #ddd;
+    border: 2px dashed var(--line);
     border-radius: 12px;
     display: flex;
     flex-direction: column;
@@ -1176,35 +1176,35 @@ watch(() => props.deck, (newDeck, oldDeck) => {
     cursor: pointer;
     transition: all 0.3s ease;
     position: relative;
-    background: #fafafa;
+    background: var(--bg-3);
     box-sizing: border-box;
 }
 
 .grid-slot:hover {
-    border-color: #667eea;
-    background: #f0f4ff;
+    border-color: var(--blue);
+    background: var(--blue-bg);
     transform: translateY(-3px);
-    box-shadow: 0 6px 20px rgba(102, 126, 234, 0.2);
+    box-shadow: 0 6px 20px var(--blue-line);
 }
 
 .grid-slot.has-card {
-    border: 2px solid #667eea;
-    background: white;
+    border: 2px solid var(--blue);
+    background: var(--bg-2);
 }
 
 .grid-slot.front-side.has-card {
-    border-color: #667eea;
-    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+    border-color: var(--blue);
+    box-shadow: 0 4px 12px var(--blue-line);
 }
 
 .grid-slot.back-side.has-card {
-    border-color: #ff6b6b;
+    border-color: var(--red);
     box-shadow: 0 4px 12px rgba(255, 107, 107, 0.2);
 }
 
 .grid-slot.drag-over {
-    border-color: #28a745;
-    background: #e8f5e8;
+    border-color: var(--green);
+    background: var(--green-bg);
     transform: scale(1.02);
 }
 
@@ -1212,7 +1212,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 .card-in-slot {
     width: 100%;
     height: 100%;
-    background: white;
+    background: var(--bg-2);
     border-radius: 10px;
     padding: 8px;
     display: flex;
@@ -1224,7 +1224,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 }
 
 .card-in-slot.front-card {
-    border-left: 4px solid #667eea;
+    border-left: 4px solid var(--blue);
 }
 
 .card-in-slot.back-card {
@@ -1244,7 +1244,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
     border-radius: 8px;
     overflow: hidden;
     margin-bottom: 8px;
-    background: #f8f9fa;
+    background: var(--bg-3);
     position: relative;
     min-height: 0;
 }
@@ -1263,7 +1263,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #6c757d;
+    color: var(--fg-2);
     font-size: 2rem;
     width: 100%;
     height: 100%;
@@ -1273,7 +1273,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 .card-name {
     font-weight: 500;
     font-size: 0.75rem;
-    color: #2c3e50;
+    color: var(--fg);
     text-align: center;
     line-height: 1.2;
     overflow: hidden;
@@ -1297,13 +1297,13 @@ watch(() => props.deck, (newDeck, oldDeck) => {
     height: 28px !important;
     min-width: 28px !important;
     min-height: 28px !important;
-    background: #dc3545 !important;
+    background: var(--red) !important;
     border: 2px solid white !important;
     border-radius: 50% !important;
     box-shadow: 0 3px 10px rgba(220, 53, 69, 0.4) !important;
     opacity: 0;
     transition: all 0.2s ease;
-    color: white !important;
+    color: var(--bg-2) !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -1311,14 +1311,14 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 }
 
 .remove-card-btn:hover {
-    background: #c82333 !important;
+    background: var(--red) !important;
     transform: scale(1.15) !important;
     box-shadow: 0 5px 15px rgba(220, 53, 69, 0.6) !important;
-    color: white !important;
+    color: var(--bg-2) !important;
 }
 
 .remove-card-btn .n-icon {
-    color: white !important;
+    color: var(--bg-2) !important;
     font-size: 14px !important;
 }
 
@@ -1331,7 +1331,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 /* 空槽样式 */
 .empty-slot {
     text-align: center;
-    color: #6c757d;
+    color: var(--fg-2);
     padding: 1rem;
     height: 100%;
     display: flex;
@@ -1344,7 +1344,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
     font-size: 1.5rem;
     font-weight: bold;
     margin-bottom: 0.5rem;
-    color: #495057;
+    color: var(--fg-2);
 }
 
 .add-hint {
@@ -1357,8 +1357,8 @@ watch(() => props.deck, (newDeck, oldDeck) => {
     font-size: 0.7rem;
     padding: 0.25rem 0.5rem;
     border-radius: 12px;
-    background: #e9ecef;
-    color: #6c757d;
+    background: var(--bg-3);
+    color: var(--fg-2);
     margin-top: auto;
 }
 
@@ -1371,7 +1371,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 
 .drawer-header h3 {
     margin: 0;
-    color: #2c3e50;
+    color: var(--fg);
     font-size: 1.1rem;
 }
 
@@ -1422,7 +1422,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 .search-container {
     flex-shrink: 0;
     padding: 1rem;
-    border-bottom: 1px solid #e9ecef;
+    border-bottom: 1px solid var(--line);
 }
 
 .content-item {
@@ -1437,14 +1437,14 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 }
 
 .content-item:hover {
-    background: #f8f9fa;
-    border-color: #667eea;
+    background: var(--bg-3);
+    border-color: var(--blue);
 }
 
 .content-icon {
     font-size: 1.25rem;
     margin-right: 0.75rem;
-    color: #667eea;
+    color: var(--blue);
 }
 
 .content-info {
@@ -1454,13 +1454,13 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 
 .content-name {
     font-weight: 500;
-    color: #2c3e50;
+    color: var(--fg);
     margin-bottom: 0.25rem;
 }
 
 .content-path {
     font-size: 0.75rem;
-    color: #6c757d;
+    color: var(--fg-2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1479,17 +1479,17 @@ watch(() => props.deck, (newDeck, oldDeck) => {
     flex-direction: column;
     align-items: center;
     padding: 1rem;
-    border: 2px dashed #ddd;
+    border: 2px dashed var(--line);
     border-radius: 8px;
     cursor: pointer;
     transition: all 0.2s ease;
 }
 
 .cardback-item:hover {
-    border-color: #667eea;
-    background: #f0f4ff;
+    border-color: var(--blue);
+    background: var(--blue-bg);
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+    box-shadow: 0 4px 12px var(--blue-line);
 }
 
 .cardback-preview {
@@ -1498,7 +1498,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
     border-radius: 6px;
     overflow: hidden;
     margin-bottom: 0.5rem;
-    background: #f8f9fa;
+    background: var(--bg-3);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1513,13 +1513,13 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 .cardback-name {
     font-size: 0.8rem;
     font-weight: 500;
-    color: #2c3e50;
+    color: var(--fg);
     text-align: center;
 }
 
 /* PDF导出按钮样式 */
 .export-pdf-button {
-    background: linear-gradient(135deg, #3b82f6 0%, #1e40af 100%) !important;
+    background: linear-gradient(135deg, var(--blue) 0%, #1e40af 100%) !important;
     border: none !important;
     box-shadow: 0 4px 15px rgba(59, 130, 246, 0.3);
     transition: all 0.3s ease;
@@ -1540,7 +1540,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 }
 .export-info h4 {
     margin: 0 0 0.75rem 0;
-    color: #2c3e50;
+    color: var(--fg);
     font-size: 0.95rem;
     font-weight: 600;
 }
@@ -1552,7 +1552,7 @@ watch(() => props.deck, (newDeck, oldDeck) => {
 .export-info li {
     margin: 0.375rem 0;
     font-size: 0.85rem;
-    color: #495057;
+    color: var(--fg-2);
     line-height: 1.4;
 }
 

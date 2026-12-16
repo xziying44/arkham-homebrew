@@ -17,7 +17,7 @@ export default {
     uploadToGithub: 'Upload to GitHub',
     generateTTS: 'Generate TTS File',
     copyUrl: 'Copy URL',
-    openSteamWorkshop: 'Open Steam Workshop'
+    cloudHelp: "Open the TTS visual guide"
   },
   panels: {
     myDecks: 'My Decks',
@@ -138,9 +138,10 @@ export default {
     imageHost: {
       title: 'Choose Image Host Service',
       steam: {
+        invalidUrl: "Use direct image links. Workshop pages and editor staging links cannot be used here.",
         name: 'Steam Cloud Storage',
-        description: 'Recommended: Use Steam Workshop cloud storage, stable and reliable',
-        instruction: 'Please first upload images to Steam Workshop, then fill in the obtained image URLs below.'
+        description: "Upload both deck sheets in TTS Cloud Manager",
+        instruction: "In TTS, open Upload → Cloud Manager on an empty table. Use the folder icon to upload the front and back sheets from step 1. Click each image to copy its direct URL and paste it below. No Workshop publication is needed."
       },
       github: {
         name: 'GitHub Image Host',
@@ -176,7 +177,7 @@ export default {
       frontImageUrl: 'Front Image URL',
       backImageUrl: 'Back Image URL',
       description: 'TTS file will be generated to the following location:',
-      location: 'My Documents/My Games/Tabletop Simulator/Saves/Saved Objects/阿卡姆姬制作/',
+      location: "Tabletop Simulator/Saves/Saved Objects/阿卡姆姬制作/",
       includes: 'File includes:',
       includesList: {
         config: 'TTS JSON configuration file (contains complete deck data and scripts)',

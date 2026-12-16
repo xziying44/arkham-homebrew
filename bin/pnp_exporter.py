@@ -34,7 +34,7 @@ class PNPExporter:
     }
 
     def __init__(self, export_params: Dict[str, Any], workspace_manager, task_id: Optional[str] = None,
-                 log_callback=None):
+                 log_callback=None, card_reader=None):
         """
         初始化PNP导出器
 
@@ -49,6 +49,7 @@ class PNPExporter:
         self.logs = []
         self.task_id = task_id
         self.log_callback = log_callback
+        self.card_reader = card_reader or self._read_card_json
 
         # 创建ExportHelper实例
         self.export_helper = ExportHelper(export_params, workspace_manager)
@@ -180,7 +181,7 @@ class PNPExporter:
                     continue
 
                 # 读取卡牌数据
-                card_data = self._read_card_json(card_filename)
+                card_data = self.card_reader(card_filename)
                 if not card_data:
                     self._add_log(f"✗ 跳过卡牌 {i + 1}: 无法读取卡牌数据")
                     continue
@@ -231,6 +232,8 @@ class PNPExporter:
                             new_encounter_group_number = f"{current_encounter_num}"
 
                         card_data_copy['encounter_group_number'] = new_encounter_group_number
+                        if card_data.get('back'):
+                            card_data_copy['back'] = {**card_data['back'], 'encounter_group_number': new_encounter_group_number}
 
                         self._add_log(
                             f"  → 生成第 {copy_idx + 1}/{quantity} 张，遭遇组编号: {new_encounter_group_number}")
@@ -250,7 +253,7 @@ class PNPExporter:
 
                 else:
                     # 范围模式：使用原有的复制逻辑
-                    result = self.export_helper.export_card_auto(card_filename)
+                    result = self.export_helper.export_card_auto(card_filename, card_data)
 
                     # 检查是否为双面卡牌
                     if isinstance(result, dict):
@@ -326,21 +329,7 @@ class PNPExporter:
             导出结果字典，失败返回None
         """
         try:
-            # 创建临时文件保存修改后的卡牌数据
-            temp_card_file = os.path.join(temp_dir, f"temp_card_{index}.json")
-            with open(temp_card_file, 'w', encoding='utf-8') as f:
-                json.dump(card_data, f, ensure_ascii=False, indent=2)
-
-            # 使用ExportHelper导出这张卡牌
-            result = self.export_helper.export_card_auto(temp_card_file)
-
-            # 删除临时文件
-            try:
-                os.remove(temp_card_file)
-            except Exception:
-                pass
-
-            # 检查是否为双面卡牌
+            result = self.export_helper.export_card_auto(card_filename, card_data)
             if isinstance(result, dict):
                 front_image = result.get('front')
                 back_image = result.get('back')
