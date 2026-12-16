@@ -1,0 +1,39 @@
+.git
+.gitignore
+.venv
+venv
+__pycache__
+**/__pycache__
+*.pyc
+*.pyo
+.idea
+.vscode
+.claude
+.codex
+.serena
+.gemini
+
+# 前端源码无需进入镜像（运行时只用 static/ 构建产物）
+arkham-app
+
+# 开发/文档/测试
+docs
+tests
+.github
+logs
+data
+workspace
+
+# 运行时生成的文件
+global_config.json
+recent_directories.json
+language_config.json
+text_box_cache.json
+*.log
+.workflow
+.cache
+
+# 本地卡图归档、导出与临时校样
+output
+tmp
+.env
