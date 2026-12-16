@@ -21,27 +21,27 @@ class CardAdapter:
         (r"<流浪者>|<rog>", "🚶"),
         (r"<潜修者>|<mys>", "🧘"),
         (r"<生存者>|<求生者>|<sur>", "🏕️"),
-        (r"<调查员>|<per>", "🕵️"),
+        (r"<调查员>|<调查员人数>|<per>", "🕵️"),
 
         # Action Icons
-        (r"<反应>|<rea>", "⭕"),
-        (r"<启动>|<箭头>|<act>", "➡️"),
-        (r"<免费>|<fre>", "⚡"),
+        (r"<反应>|<反应触发>|<rea>", "⭕"),
+        (r"<启动>|<行动触发>|<箭头>|<act>", "➡️"),
+        (r"<免费>|<免费触发>|<fre>", "⚡"),
 
         # Chaos Token Icons
         (r"<骷髅>|<sku>", "💀"),
         (r"<异教徒>|<cul>", "👤"),
-        (r"<石板>|<tab>", "📜"),
-        (r"<古神>|<mon>", "👹"),
+        (r"<石板>|<碑匾>|<tab>", "📜"),
+        (r"<古神>|<古老者>|<mon>", "👹"),
         (r"<触手>|<大失败>|<ten>", "🐙"),
-        (r"<旧印>|<大成功>|<eld>", "⭐"),
+        (r"<旧印>|<远古印记>|<大成功>|<eld>", "⭐"),
 
         # Stat Icons
-        (r"<脑>|<wil>", "🧠"),
-        (r"<书>|<int>", "📚"),
-        (r"<拳>|<com>", "👊"),
-        (r"<脚>|<agi>", "🦶"),
-        (r"<\?>|<wild>", "❓"),  # '?' 是特殊正则字符，需要转义
+        (r"<脑>|<意志>|<wil>", "🧠"),
+        (r"<书>|<智慧>|<int>", "📚"),
+        (r"<拳>|<战斗>|<com>", "👊"),
+        (r"<脚>|<敏捷>|<agi>", "🦶"),
+        (r"<\?>|<百搭>|<wild>", "❓"),  # '?' 是特殊正则字符，需要转义
 
         # Other Game Icons
         (r"<独特>|<uni>", "🏅"),
@@ -49,6 +49,7 @@ class CardAdapter:
         (r"<祝福>|<ble>", "🌟"),
         (r"<诅咒>|<cur>", "🌑"),
         (r"<雪花>|<frost>", "❄️"),
+        (r"<抄本>|<codex>", "📖"),
         (r"<arrow>", "→"),
 
         # Additional common tags
@@ -167,6 +168,9 @@ class CardAdapter:
 
         def replace_bracketed_content(match):
             content = match.group(1)
+            # A pasted ArkhamDB token must survive both the flavour and export paths.
+            if content == 'codex':
+                return '📖'
             if is_arkhamdb:
                 # arkhamdb特殊格式
                 if converted_data.get('type', '') in ['密谋卡', '场景卡'] and converted_data.get('is_back', False):
