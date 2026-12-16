@@ -4,6 +4,14 @@
     <div class="language-config-header">
       <h2>{{ $t('languageConfig.title') }}</h2>
       <div class="header-actions">
+        <n-button @click="showGlossary = true">
+          <template #icon><n-icon :component="BookOutline" /></template>
+          {{ locale === 'en' ? 'Glossary' : '词汇库' }}
+        </n-button>
+        <n-button @click="showLocalizer = true">
+          <template #icon><n-icon :component="LanguageOutline" /></template>
+          {{ $t('workspaceMain.fileTree.createCard.importImage') }}
+        </n-button>
         <n-button type="primary" @click="showAddDialog = true" size="large">
           <template #icon>
             <n-icon :component="AddOutline" />
@@ -32,7 +40,7 @@
             :class="{ 'active': index === activeIndex }"
             @click="activeIndex = index"
           >
-            <div class="language-icon">🌐</div>
+            <n-icon class="language-icon" :component="LanguageOutline" color="var(--blue)" />
             <div class="language-info">
               <div class="language-name">{{ lang.name || lang.code }}</div>
               <div class="language-code-badge">{{ lang.code }}</div>
@@ -234,6 +242,9 @@
       </template>
     </n-modal>
 
+    <GlossaryDialog v-if="showGlossary" :languages="languages" @close="showGlossary = false" />
+    <NovellaLocalizer v-if="showLocalizer" @close="showLocalizer = false" @open-card="emit('open-card', $event)" />
+
     <!-- 加载遮罩 -->
     <div v-if="loading" class="loading-overlay">
       <n-spin size="large" />
@@ -242,11 +253,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { defineAsyncComponent, computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { readPosition, remember } from '@/utils/workspaceSession';
 import { useMessage } from 'naive-ui';
 import { useI18n } from 'vue-i18n';
 import {
   AddOutline,
+  BookOutline,
   RefreshOutline,
   TrashOutline,
   LanguageOutline,
@@ -258,7 +271,12 @@ import {
 import { LanguageConfigService } from '@/api';
 import type { LanguageConfigItem, LanguageFontsConfig } from '@/api/types';
 
-const { t } = useI18n();
+const GlossaryDialog = defineAsyncComponent(() => import('@/components/GlossaryDialog.vue'));
+const showGlossary = ref(false);
+const NovellaLocalizer = defineAsyncComponent(() => import('@/components/NovellaLocalizer.vue'));
+const emit = defineEmits<{ 'open-card': [filename: string] }>();
+const showLocalizer = ref(false);
+const { t, locale } = useI18n();
 const message = useMessage();
 
 const languages = ref<LanguageConfigItem[]>([]);
@@ -267,6 +285,7 @@ const fonts = ref<string[]>([]);
 const loading = ref<boolean>(false);
 const saving = ref<boolean>(false);
 const activeIndex = ref<number>(0);
+watch(activeIndex, index => remember({ language: languages.value[index]?.code || '' }));
 
 // 新增语言对话框
 const showAddDialog = ref<boolean>(false);
@@ -353,7 +372,11 @@ const loadLanguageConfig = async () => {
       texts: { ...(item.texts || {}) },
     }));
 
-    if (!languages.value.length) {
+    const last = readPosition()?.language;
+    const restored = languages.value.findIndex(language => language.code === last);
+    if (restored >= 0) {
+      activeIndex.value = restored;
+    } else if (!languages.value.length) {
       activeIndex.value = -1;
     } else if (activeIndex.value < 0 || activeIndex.value >= languages.value.length) {
       activeIndex.value = 0;
@@ -489,10 +512,10 @@ onUnmounted(() => {
 
 <style scoped>
 .language-config-container {
-  height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  background: #f8f9fa;
+  background: var(--bg-3);
   position: relative;
 }
 
@@ -501,20 +524,26 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.5rem 2rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  box-shadow: 0 4px 20px rgba(102, 126, 234, 0.3);
-  height: 48px;
+  padding: 0 var(--sp5);
+  background: var(--bg-3);
+  color: var(--fg);
+  border-bottom: 1px solid var(--line);
+  min-height: var(--topbar-h);
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  box-sizing: border-box;
+  padding-block: 8px;
 }
 
 .language-config-header h2 {
   margin: 0;
-  font-size: 1.1rem;
-  font-weight: 600;
-  line-height: 1.1;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+  line-height: var(--lh-tight);
+  color: var(--fg);
 }
 
+.header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .header-actions .n-button {
   height: 32px;
 }
@@ -528,8 +557,8 @@ onUnmounted(() => {
 
 .language-list-panel {
   width: 320px;
-  background: white;
-  border-right: 1px solid #e9ecef;
+  background: var(--bg-2);
+  border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -541,13 +570,13 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 1rem 1.5rem;
-  border-bottom: 1px solid #e9ecef;
-  background: #f8f9fa;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-3);
 }
 
 .panel-header h3 {
   margin: 0;
-  color: #2c3e50;
+  color: var(--fg);
   font-size: 1.1rem;
 }
 
@@ -575,14 +604,14 @@ onUnmounted(() => {
 }
 
 .language-item:hover {
-  background: #f8f9fa;
-  border-color: #e9ecef;
+  background: var(--bg-3);
+  border-color: var(--fg-3);
 }
 
 .language-item.active {
-  background: linear-gradient(135deg, #e3f2fd 0%, #e8f5e8 100%);
-  border-left: 3px solid #667eea;
-  border-color: #667eea;
+  background: var(--blue-bg);
+  border-left: 3px solid var(--blue);
+  border-color: var(--blue);
 }
 
 .language-icon {
@@ -598,7 +627,7 @@ onUnmounted(() => {
 
 .language-name {
   font-weight: 500;
-  color: #2c3e50;
+  color: var(--fg);
   margin-bottom: 0.25rem;
   white-space: nowrap;
   overflow: hidden;
@@ -607,8 +636,8 @@ onUnmounted(() => {
 
 .language-code-badge {
   display: inline-block;
-  background: rgba(102, 126, 234, 0.1);
-  color: #667eea;
+  background: var(--blue-bg);
+  color: var(--blue);
   padding: 0.125rem 0.5rem;
   border-radius: 4px;
   font-weight: 500;
@@ -635,10 +664,10 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: white;
+  background: var(--bg-2);
   margin: 1rem;
   border-radius: 12px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--line);
   overflow: hidden;
 }
 
@@ -652,6 +681,11 @@ onUnmounted(() => {
   margin-bottom: 1.5rem;
 }
 
+.section-card :deep(.n-card-header) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .section-card:last-child {
   margin-bottom: 0;
 }
@@ -663,16 +697,16 @@ onUnmounted(() => {
 }
 
 .font-item-card {
-  background: #f8f9fa;
+  background: var(--bg-3);
   border-radius: 8px;
   padding: 1rem;
-  border: 1px solid #e9ecef;
+  border: 1px solid var(--line);
   transition: all 0.2s ease;
 }
 
 .font-item-card:hover {
-  border-color: #667eea;
-  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.1);
+  border-color: var(--blue);
+  box-shadow: 0 2px 8px var(--blue-bg);
 }
 
 .font-item-header {
@@ -681,17 +715,17 @@ onUnmounted(() => {
   gap: 0.5rem;
   margin-bottom: 0.75rem;
   padding-bottom: 0.5rem;
-  border-bottom: 1px solid #e9ecef;
+  border-bottom: 1px solid var(--line);
 }
 
 .font-item-icon {
-  color: #667eea;
+  color: var(--blue);
   font-size: 1.2rem;
 }
 
 .font-item-label {
   font-weight: 500;
-  color: #2c3e50;
+  color: var(--fg);
   font-size: 0.9rem;
 }
 
@@ -709,7 +743,7 @@ onUnmounted(() => {
 
 .text-item-label {
   font-size: 0.75rem;
-  color: #6c757d;
+  color: var(--fg-2);
   font-weight: 500;
 }
 
@@ -718,13 +752,13 @@ onUnmounted(() => {
   align-items: flex-start;
   gap: 0.75rem;
   padding: 1rem;
-  background: #f0f8ff;
-  border-left: 3px solid #667eea;
+  background: var(--blue-bg);
+  border-left: 3px solid var(--blue);
   border-radius: 4px;
 }
 
 .hint-icon {
-  color: #667eea;
+  color: var(--blue);
   font-size: 1.5rem;
   flex-shrink: 0;
   margin-top: 2px;
@@ -733,14 +767,14 @@ onUnmounted(() => {
 .hint-text {
   flex: 1;
   font-size: 0.875rem;
-  color: #4a5568;
+  color: var(--fg);
   line-height: 1.6;
 }
 
 .save-actions {
   margin-top: 1.5rem;
   padding-top: 1.5rem;
-  border-top: 1px solid #e9ecef;
+  border-top: 1px solid var(--line);
 }
 
 .no-language-selected {
@@ -748,10 +782,10 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: white;
+  background: var(--bg-2);
   margin: 1rem;
   border-radius: 12px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--line);
 }
 
 .loading-overlay {
@@ -760,7 +794,7 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(255, 255, 255, 0.8);
+  background: var(--bg-3);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -802,7 +836,7 @@ onUnmounted(() => {
 
   .language-list-panel {
     width: 100%;
-    max-height: 300px;
+    max-height: min(30vh, 200px);
   }
 
   .language-list {
@@ -831,16 +865,16 @@ onUnmounted(() => {
 }
 
 .n-scrollbar::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: var(--bg-3);
   border-radius: 3px;
 }
 
 .n-scrollbar::-webkit-scrollbar-thumb {
-  background: #c1c1c1;
+  background: var(--line-2);
   border-radius: 3px;
 }
 
 .n-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #a8a8a8;
+  background: var(--line-2);
 }
 </style>

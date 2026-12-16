@@ -22,7 +22,7 @@ export default {
       cards: 'Card Management',
       encounters: 'Encounter Sets',
       export: 'Export Settings',
-      numbering: 'Auto Numbering',
+      numbering: 'Package layout',
       onlineExport: 'Online Export'
     },
     sections: {
@@ -34,6 +34,9 @@ export default {
     },
     fields: {
       code: 'ID',
+      slug: 'Package Slug',
+      arkhambuildImageBase: 'Local Card Image Base URL',
+      arkhamhorrorHomebrewRoot: 'ArkhamHorror Image Root',
       name: 'Name',
       description: 'Description',
       author: 'Author',
@@ -48,6 +51,9 @@ export default {
     editMeta: {
       title: 'Edit Package Info',
       namePlaceholder: 'Enter package name',
+      slugPlaceholder: 'Enter a stable package slug (e.g. local-dev), used as card code prefix :slug:NNN',
+      arkhambuildImageBasePlaceholder: 'Local card image service base (e.g. http://localhost:8080/img/arkham); leave empty to skip auto image_url',
+      arkhamhorrorHomebrewRootPlaceholder: 'ArkhamHorror frontend/homebrew dir (e.g. /home/you/Projects/ArkhamHorror/frontend/homebrew); AVIF will be written to <root>/<slug>/img/cards/',
       descriptionPlaceholder: 'Enter package description',
       authorPlaceholder: 'Enter author name',
       externalLinkPlaceholder: 'Optional: Enter external link URL',
@@ -167,23 +173,25 @@ export default {
       description: 'This feature will be implemented in future versions'
     },
     tts: {
-      title: 'Export to TTS Items',
-      description: 'Export the content package as a JSON file usable by TTS, containing all cards with generated images (supports both cloud and local images)',
+      title: 'Tabletop Simulator items',
+      description: 'Create a TTS JSON file with cards that have local or hosted images.',
       packageName: 'Package Name',
       cardCount: 'Card Count',
       cardsWithImages: 'Cards with Images',
       exportStatus: 'Export Status',
       canExport: 'Can Export',
+      outdated: 'Outdated image',
+      outdatedHint: 'Layout changed. Update images in Cards before exporting. TTS uses existing images.',
       needImages: 'Need to Generate Images',
       cardExportStatus: 'Card Export Status',
-      exportTTSItems: 'Export TTS Items',
+      exportTTSItems: 'Export TTS items',
       exportLogs: 'Export Logs',
       close: 'Close',
       openFolder: 'Open Folder'
     },
     arkhamdb: {
-      title: 'Export to ArkhamDB Format',
-      description: 'Export the content package as an ArkhamDB format JSON file, suitable for arkham.build expansion pack creation',
+      title: 'ArkhamDB expansion',
+      description: 'Include all card attributes, tags and metadata for an expansion on arkham.build.',
       packageName: 'Package Name',
       cardCount: 'Card Count',
       packageCode: 'Package Code',
@@ -195,13 +203,40 @@ export default {
         '• Can be directly used for expansion pack upload on arkham.build website',
         '• Contains complete card attributes, tags and metadata information'
       ],
-      exportArkhamDB: 'Export ArkhamDB Format',
+      exportArkhamDB: 'Export ArkhamDB',
       exportLogs: 'ArkhamDB Export Logs',
       close: 'Close',
       openFolder: 'Open Folder',
       success: {
         ttsExportSuccess: 'TTS items exported successfully!',
         arkhamdbExportSuccess: 'ArkhamDB format exported successfully!'
+      }
+    },
+    arkhambuild: {
+      title: 'arkham.build custom content',
+      description: 'After the first export, only changed cards, affected data and missing images are updated.',
+      skipImages: 'Image export skipped',
+      openImages: 'Open image folder',
+      openFailed: 'Could not open the image folder',
+      jsonSummary: 'JSON · {converted} converted, {reused} reused, {removed} removed',
+      imageSummary: 'Images · {rendered} rendered, {reused} reused',
+      unchanged: 'JSON unchanged. The existing file was kept.',
+      packageName: 'Package Name',
+      cardCount: 'Card Count',
+      slug: 'Package Slug',
+      alwaysExportable: 'Can Export',
+      exportStatus: 'Export Status',
+      exportDescription: 'Export Description',
+      exportDetails: [
+        '• Card code = :slug:NNN (e.g. :local-dev:001), auto-generated and editable',
+        '• Import via arkham.build Settings → Fan-made content → Import from file',
+        '• Same code must match ArkhamHorror built-in Homebrew cards for deck import'
+      ],
+      exportArkhambuild: 'Export arkham.build',
+      onlyJson: 'JSON only (skip card images)',
+      onlyJsonHint: 'Tick when the card images are already exported or the default backs are used',
+      success: {
+        arkhambuildExportSuccess: 'arkham.build custom content exported successfully!'
       }
     }
   },
@@ -408,6 +443,8 @@ export default {
     },
     actions: {
       generatePlan: 'Generate Plan',
+      refreshBuildCode: 'Refresh build_code by slug',
+      refreshBuildCodeSuccess: 'build_code refreshed',
       applyPlan: 'Apply Plan',
       cancelPlan: 'Cancel'
     },

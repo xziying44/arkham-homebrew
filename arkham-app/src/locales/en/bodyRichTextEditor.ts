@@ -35,6 +35,7 @@ export default {
     tablet: 'Tablet',
     elderThing: 'Elder Thing',
     tentacle: 'Tentacle',
+    codex: 'Codex',
     elderSign: 'Elder Sign',
     fist: 'Fist',
     book: 'Book',
@@ -54,6 +55,7 @@ export default {
   },
 
   keywordLabels: {
+    fast: 'Fast',
     pre: 'Prey',
     spa: 'Spawn',
     forced: 'Forced',

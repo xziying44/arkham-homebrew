@@ -2,12 +2,12 @@
   <div class="card-file-browser">
     <div class="browser-header">
       <div class="breadcrumb">
-        <n-button text @click="navigateToParent" v-if="currentPath !== ''" :title="t('fileBrowser.actions.back')">
+        <n-button text @click="navigateToParent" v-if="canGoUp" :title="t('fileBrowser.actions.back')">
           <template #icon>
             <n-icon :component="ArrowBackOutline" />
           </template>
         </n-button>
-        <span class="path-text">{{ getCurrentPathDisplay() }}</span>
+        <span class="path-text">{{ canGoUp ? currentPath : t('fileBrowser.labels.root') }}</span>
       </div>
       <div class="browser-actions">
         <!-- 全选/取消全选按钮（非单选模式下显示） -->
@@ -46,7 +46,7 @@
         </div>
         <div v-else class="file-grid">
           <!-- 返回上层文件夹项目 -->
-          <div v-if="currentPath !== ''" class="file-item back-folder" @dblclick="navigateToParent">
+          <div v-if="canGoUp" class="file-item back-folder" @dblclick="navigateToParent">
             <div class="item-icon">
               <n-icon :component="ArrowUpOutline" size="32" />
             </div>
@@ -94,7 +94,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import { useI18n } from 'vue-i18n';
 import {
@@ -105,12 +105,12 @@ import {
   CheckmarkCircle,
   FolderOpenOutline
 } from '@vicons/ionicons5';
-import { WorkspaceService } from '@/api';
+import { WorkspaceService, type TreeOption } from '@/api';
 
 interface FileNode {
   label: string;
-  path: string;
-  type: 'directory' | 'file' | 'card' | 'image' | 'config' | 'workspace';
+  path?: string;
+  type: TreeOption['type'] | 'file';
   children?: FileNode[];
 }
 
@@ -140,44 +140,15 @@ const confirmLabel = computed(() => t('fileBrowser.actions.confirmWithCount', { 
 
 // 状态管理
 const loading = ref(false);
-const fileTree = ref<FileNode | null>(null);
-const currentPath = ref('');
 const selectedItems = ref<BrowserItem[]>([]);
 
-// 计算属性
-const currentItems = computed(() => {
-  if (!fileTree.value) {
-    return [];
-  }
-
-  const getCurrentFolderItems = (node: FileNode, path: string): FileNode[] => {
-    // 如果路径为空，返回根节点的子项
-    if (path === '') {
-      return node.children || [];
-    }
-
-    // 递归查找目标路径的节点
-    const findNodeByPath = (currentNode: FileNode, targetPath: string): FileNode | null => {
-      if (currentNode.path === targetPath) {
-        return currentNode;
-      }
-
-      if (currentNode.children) {
-        for (const child of currentNode.children) {
-          const result = findNodeByPath(child, targetPath);
-          if (result) return result;
-        }
-      }
-
-      return null;
-    };
-
-    const targetNode = findNodeByPath(node, path);
-    return targetNode?.children || [];
-  };
-
-  return getCurrentFolderItems(fileTree.value, currentPath.value);
-});
+// 栈底为工作空间根节点，按进入顺序记录目录，不依赖路径分隔符或同级目录顺序。
+const folderStack = ref<FileNode[]>([]);
+const canGoUp = computed(() => folderStack.value.length > 1);
+const currentFolder = computed(() => folderStack.value[folderStack.value.length - 1]);
+const currentPath = computed(() => canGoUp.value ? currentFolder.value.path : '');
+const currentItems = computed(() => (currentFolder.value?.children ?? [])
+  .filter((item): item is FileNode & { path: string } => !!item.path));
 
 const folders = computed(() => {
   return currentItems.value
@@ -213,50 +184,13 @@ const allCardsSelected = computed(() => {
 });
 
 // 方法
-const loadFileTree = async () => {
-  loading.value = true;
-  try {
-    const response = await WorkspaceService.getFileTree(false);
-    fileTree.value = response.fileTree;
-  } catch (error) {
-    console.error('加载文件树失败:', error);
-    message.error(t('fileBrowser.messages.loadFailed'));
-  } finally {
-    loading.value = false;
-  }
-};
-
-const getCurrentPathDisplay = () => {
-  return currentPath.value || t('fileBrowser.labels.root');
-};
-
 const navigateToParent = () => {
-  if (currentPath.value === '') return;
-
-  // 根据文件树结构找到当前文件夹的父路径
-  const findParentPath = (node: FileNode, targetPath: string): string => {
-    if (node.children) {
-      for (const child of node.children) {
-        if (child.path === targetPath) {
-          return node.path || '';
-        }
-        if (child.children) {
-          const result = findParentPath(child, targetPath);
-          if (result !== undefined) return result;
-        }
-      }
-    }
-    return '';
-  };
-
-  if (fileTree.value) {
-    const parentPath = findParentPath(fileTree.value, currentPath.value);
-    currentPath.value = parentPath;
-  }
+  if (canGoUp.value) folderStack.value.pop();
 };
 
 const enterFolder = (folder: BrowserItem) => {
-  currentPath.value = folder.path;
+  const child = currentItems.value.find(item => item.type === 'directory' && item.path === folder.path);
+  if (child) folderStack.value.push(child);
 };
 
 const isSelected = (item: BrowserItem) => {
@@ -305,19 +239,26 @@ const confirmSelection = () => {
   clearSelection();
 };
 
-// 监听器
-watch(() => props.visible, (visible) => {
-  if (visible) {
-    loadFileTree();
-    clearSelection();
-    currentPath.value = '';
-  }
-});
+watch(() => props.visible, async (visible, _, onCleanup) => {
+  if (!visible) return;
+  folderStack.value = [];
+  clearSelection();
 
-// 生命周期
-onMounted(() => {
-  loadFileTree();
-});
+  // 快速关闭再打开时，旧请求不能把新会话的目录重置到根节点。
+  let stale = false;
+  onCleanup(() => { stale = true; });
+  loading.value = true;
+  try {
+    const response = await WorkspaceService.getFileTree(false);
+    if (!stale) folderStack.value = [response.fileTree];
+  } catch (error) {
+    if (stale) return;
+    console.error('加载文件树失败:', error);
+    message.error(t('fileBrowser.messages.loadFailed'));
+  } finally {
+    if (!stale) loading.value = false;
+  }
+}, { immediate: true });
 </script>
 
 <style scoped>
@@ -326,7 +267,7 @@ onMounted(() => {
   flex-direction: column;
   height: 600px;
   max-height: 80vh;
-  background: white;
+  background: var(--bg-2);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -337,8 +278,8 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 1rem;
-  border-bottom: 1px solid #e9ecef;
-  background: #f8f9fa;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-3);
 }
 
 .breadcrumb {
@@ -349,7 +290,7 @@ onMounted(() => {
 
 .path-text {
   font-weight: 500;
-  color: #2c3e50;
+  color: var(--fg);
 }
 
 .browser-actions {
@@ -394,28 +335,28 @@ onMounted(() => {
   cursor: pointer;
   transition: all 0.2s ease;
   position: relative;
-  background: #f8f9fa;
+  background: var(--bg-3);
   min-height: 100px;
 }
 
 .file-item:hover {
-  background: #e9ecef;
-  border-color: #dee2e6;
+  background: var(--bg-3);
+  border-color: var(--line);
 }
 
 .file-item.selected {
-  background: #e3f2fd;
-  border-color: #2196f3;
+  background: var(--blue-bg);
+  border-color: var(--blue);
 }
 
 .file-item.back-folder {
-  background: #fff3e0;
-  border-color: #ffb74d;
+  background: var(--amber-bg);
+  border-color: var(--amber);
 }
 
 .file-item.back-folder:hover {
-  background: #ffe0b2;
-  border-color: #ff9800;
+  background: var(--amber-bg);
+  border-color: var(--amber);
 }
 
 .item-icon {
@@ -426,17 +367,17 @@ onMounted(() => {
   height: 48px;
   border-radius: 8px;
   margin-bottom: 0.5rem;
-  color: #667eea;
-  background: rgba(102, 126, 234, 0.1);
+  color: var(--blue);
+  background: var(--blue-bg);
 }
 
 .file-item.back-folder .item-icon {
-  color: #ff9800;
+  color: var(--amber);
   background: rgba(255, 152, 0, 0.1);
 }
 
 .file-item.card-file .item-icon {
-  color: #4caf50;
+  color: var(--green);
   background: rgba(76, 175, 80, 0.1);
 }
 
@@ -444,7 +385,7 @@ onMounted(() => {
   text-align: center;
   font-size: 0.75rem;
   font-weight: 500;
-  color: #2c3e50;
+  color: var(--fg);
   word-break: break-word;
   line-height: 1.2;
   max-width: 100%;
@@ -460,12 +401,12 @@ onMounted(() => {
   right: 0.5rem;
   width: 20px;
   height: 20px;
-  background: #2196f3;
+  background: var(--blue);
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
+  color: var(--bg-2);
   font-size: 12px;
 }
 

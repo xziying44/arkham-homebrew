@@ -1,17 +1,38 @@
 <template>
-  <div class="image-pane" :style="{ width: width + 'px' }">
+  <div class="image-pane" :class="{ rows }" :style="{ width: typeof width === 'number' ? width + 'px' : width }">
     <div class="pane-header">
-      <n-space align="center" justify="space-between">
+      <div class="preview-heading" :class="{ 'has-switch': canFlip }">
         <span class="pane-title">{{ $t('workspaceMain.imagePreview.title') }}</span>
-        <n-button size="tiny" quaternary @click="$emit('toggle')">
-          <n-icon :component="Close" />
-        </n-button>
-      </n-space>
+        <div v-if="canFlip" class="face-strip">
+          <button v-for="side in sides" :key="side" type="button"
+            :aria-pressed="side === currentDisplaySide" @click="switchSide(side)">
+            <img v-if="!paired && isDoubleSided && faceImage(side)" :src="faceImage(side)" alt="" draggable="false" />
+            {{ sideLabel(side) }}
+          </button>
+        </div>
+        <n-space align="center" :size="4" :wrap="false" class="preview-actions">
+          <n-button v-if="docked && canSplit" size="small" quaternary @click="$emit('switch-layout')"
+            :title="layoutLabel" :aria-label="layoutLabel">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+              <rect x="2" y="3" width="16" height="14" rx="2" />
+              <path :d="rows ? 'M10 3V17' : 'M2 10H18'" />
+            </svg>
+          </n-button>
+          <n-button v-if="docked && displayedImage" size="small" quaternary @click="$emit('expand')"
+            :title="t('workspaceMain.imagePreview.controls.expand')"
+            :aria-label="t('workspaceMain.imagePreview.controls.expand')">
+            <n-icon :component="ExpandOutline" />
+          </n-button>
+          <n-button :title="$t('workspaceMain.modals.close')" size="tiny" quaternary @click="$emit('toggle')">
+            <n-icon :component="Close" />
+          </n-button>
+        </n-space>
+      </div>
     </div>
 
-    <div class="image-content" ref="imageContainer">
+    <div class="image-content">
       <!-- 双面卡牌切换按钮 - 仅PC端显示 -->
-      <div v-if="isDoubleSided && !isMobile" class="card-side-switch">
+      <div v-if="isDoubleSided && !isMobile && !docked" class="card-side-switch">
         <n-button-group size="small">
           <n-button
             :type="currentDisplaySide === 'front' ? 'primary' : 'default'"
@@ -38,34 +59,58 @@
         </div>
       </div>
 
-      <!-- 实际图片显示 -->
-      <div
-        v-else-if="displayedImage"
-        class="image-viewer"
-        :class="{
-          'is-dragging': isDragging,
-          'is-mobile': isMobile
-        }"
-        @wheel="handleImageWheel"
-        @mousedown="startImageDrag"
-        @touchstart="handleTouchStart"
-        @touchmove="handleTouchMove"
-        @touchend="handleTouchEnd"
-        @touchcancel="handleTouchEnd"
-      >
-        <img
-          :src="displayedImage"
-          alt="预览图片"
-          :style="{
-            transform: `scale(${imageScale}) translate(${imageOffsetX}px, ${imageOffsetY}px)`,
-            transformOrigin: 'center center',
-            cursor: isMobile ? 'default' : 'grab'
-          }"
-          draggable="false"
-          class="preview-image"
-          @load="onImageLoad"
-        />
-      </div>
+      <template v-else-if="displayedImage">
+        <div ref="canvasArea" class="canvas-area" :class="{ paired }">
+          <div v-for="side in visibleSides" :key="side" class="image-viewer" :data-side="side"
+            :class="{ 'is-dragging': isDragging && side === currentDisplaySide, 'is-mobile': isMobile }"
+            :role="paired ? 'button' : undefined" :tabindex="paired ? 0 : undefined"
+            :aria-pressed="paired ? side === currentDisplaySide : undefined"
+            :style="{ '--ratio': views[side].ratio }"
+            @click="switchSide(side)" @keydown.enter.prevent="switchSide(side)" @keydown.space.prevent="switchSide(side)"
+            @wheel="handleImageWheel($event, side)" @mousedown="startImageDrag($event, side)"
+            @touchstart="handleTouchStart"
+            @touchmove="handleTouchMove"
+            @touchend="handleTouchEnd"
+            @touchcancel="handleTouchEnd"
+          >
+            <img
+              :src="faceImage(side)"
+              :alt="sideLabel(side)"
+              :style="{
+                transform: `translate(${views[side].x}px, ${views[side].y}px) scale(${views[side].scale})`,
+                '--edge': 2 / views[side].scale + 'px',
+                transformOrigin: 'center center',
+                cursor: isMobile ? 'default' : 'grab'
+              }"
+              draggable="false"
+              class="preview-image"
+              @load="onImageLoad($event, side)"
+            />
+          </div>
+        </div>
+        <div v-if="!isMobile" class="image-controls">
+          <n-button-group size="small">
+            <n-button @click="zoomIn" :title="$t('workspaceMain.imagePreview.controls.zoomIn')">
+              <n-icon :component="AddOutline" />
+            </n-button>
+            <n-button @click="resetImageView">
+              {{ Math.round(activeView.scale * 100) }}%
+            </n-button>
+            <n-button @click="zoomOut" :title="$t('workspaceMain.imagePreview.controls.zoomOut')">
+              <n-icon :component="RemoveOutline" />
+            </n-button>
+            <n-button @click="fitToContainer" :aria-label="t('workspaceMain.imagePreview.controls.fitToWindow')" :title="$t('workspaceMain.imagePreview.controls.fitToWindow')">
+              <n-icon :component="ScanOutline" />
+              <span class="tool-label">{{ $t('workspaceMain.imagePreview.controls.fitToWindow') }}</span>
+            </n-button>
+            <n-button @click="copyImageToClipboard" :loading="isCopying" :aria-label="t('workspaceMain.imagePreview.controls.copyImage')"
+              :title="$t('workspaceMain.imagePreview.controls.copyImage')">
+              <n-icon :component="CopyOutline" />
+              <span class="tool-label">{{ $t('workspaceMain.imagePreview.controls.copyImage') }}</span>
+            </n-button>
+          </n-button-group>
+        </div>
+      </template>
 
       <!-- 空状态占位符 -->
       <div v-else class="image-placeholder">
@@ -76,34 +121,12 @@
         </n-empty>
       </div>
 
-      <!-- 图片控制工具栏 - PC端显示完整控件，移动端只显示必要的 -->
-      <div v-if="displayedImage && !isMobile" class="image-controls">
-        <n-button-group size="small">
-          <n-button @click="zoomIn" :title="$t('workspaceMain.imagePreview.controls.zoomIn')">
-            <n-icon :component="AddOutline" />
-          </n-button>
-          <n-button @click="resetImageView">
-            {{ Math.round(imageScale * 100) }}%
-          </n-button>
-          <n-button @click="zoomOut" :title="$t('workspaceMain.imagePreview.controls.zoomOut')">
-            <n-icon :component="RemoveOutline" />
-          </n-button>
-          <n-button @click="fitToContainer" :title="$t('workspaceMain.imagePreview.controls.fitToWindow')">
-            {{ $t('workspaceMain.imagePreview.controls.fitToWindow') }}
-          </n-button>
-          <n-button @click="copyImageToClipboard" :loading="isCopying"
-            :title="$t('workspaceMain.imagePreview.controls.copyImage')">
-            <n-icon :component="CopyOutline" />
-            <span style="margin-left: 8px;">{{ $t('workspaceMain.imagePreview.controls.copyImage') }}</span>
-          </n-button>
-        </n-button-group>
-      </div>
 
       <!-- 移动端简化控制 - 显示双面切换按钮 -->
       <div v-if="displayedImage && isMobile" class="mobile-controls">
         <div class="mobile-card-side-switch">
           <n-button-group size="medium">
-            <n-button
+            <n-button v-if="isDoubleSided"
               :type="currentDisplaySide === 'front' ? 'primary' : 'default'"
               @click="switchSide('front')"
               round
@@ -118,6 +141,9 @@
             >
               {{ $t('workspaceMain.imagePreview.backSide') }}
             </n-button>
+            <n-button @click="fitToContainer">
+              {{ $t('workspaceMain.imagePreview.controls.fitToWindow') }}
+            </n-button>
           </n-button-group>
         </div>
       </div>
@@ -126,13 +152,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onUnmounted, watch, nextTick, onMounted } from 'vue';
-import { ImageOutline, Close, AddOutline, RemoveOutline, CopyOutline } from '@vicons/ionicons5';
+import { ref, reactive, computed, onUnmounted, watch, nextTick } from 'vue';
+import { ExpandOutline, ScanOutline, ImageOutline, Close, AddOutline, RemoveOutline, CopyOutline } from '@vicons/ionicons5';
 import { useMessage } from 'naive-ui';
 import { useI18n } from 'vue-i18n';
 
 interface Props {
-  width: number;
+  width: number | string;
   currentImage: string | { front: string; back?: string };
   // 新增：用于识别图片是否为新文件的唯一标识
   imageKey: string | null;
@@ -140,12 +166,19 @@ interface Props {
   currentSide: 'front' | 'back';
   // 新增：是否显示加载动画
   isLoading?: boolean;
+  isMobile?: boolean;
+  docked?: boolean;
+  canSplit?: boolean;
+  canFlip?: boolean;
+  rows?: boolean;
 }
 
 const props = defineProps<Props>();
 
 const emit = defineEmits<{
   'toggle': [];
+  'expand': [];
+  'switch-layout': [];
   'update-side': [side: 'front' | 'back'];
 }>();
 
@@ -153,10 +186,10 @@ const message = useMessage();
 const { t } = useI18n();
 
 // 移动端检测
-const isMobile = ref(false);
+const isMobile = computed(() => props.isMobile);
 
 // 双面卡牌状态
-const currentDisplaySide = ref<'front' | 'back'>('front');
+const currentDisplaySide = computed(() => props.currentSide);
 
 // 移动端触摸状态
 const touchStartDistance = ref(0);
@@ -167,72 +200,49 @@ const touchStartOffsetX = ref(0);
 const touchStartOffsetY = ref(0);
 const isTouching = ref(false);
 
-// 监听外部传入的currentSide变化
-watch(() => props.currentSide, (newSide) => {
-    if (newSide !== currentDisplaySide.value) {
-        currentDisplaySide.value = newSide;
-        console.log(`🖼️ 图片预览响应外部面切换: ${newSide}`);
-    }
-});
-
-// 切换面方法
 const switchSide = (side: 'front' | 'back') => {
-    if (side !== currentDisplaySide.value) {
-        currentDisplaySide.value = side;
-        emit('update-side', side);
-        console.log(`🖼️ 图片预览主动切换到${side}面，通知编辑器同步`);
-    }
+  if (side !== currentDisplaySide.value) emit('update-side', side);
 };
 
 // 判断是否为双面卡牌
 const isDoubleSided = computed(() => {
-  return typeof props.currentImage === 'object' && props.currentImage.front;
+  return typeof props.currentImage === 'object' && !!props.currentImage.back;
 });
 
-// 获取当前显示的图片URL
-const displayedImage = computed(() => {
-  if (isDoubleSided.value) {
-    const imageObj = props.currentImage as { front: string; back?: string };
-    return currentDisplaySide.value === 'back' && imageObj.back
-      ? imageObj.back
-      : imageObj.front;
-  }
-  return props.currentImage as string;
-});
+type Side = Props['currentSide'];
+const sides: Side[] = ['front', 'back'];
+const paired = computed(() => props.rows && props.canFlip && isDoubleSided.value);
+const visibleSides = computed(() => paired.value ? sides : [currentDisplaySide.value]);
+const layoutLabel = computed(() => t(props.rows ? 'workspaceMain.imagePreview.split' : 'workspaceMain.imagePreview.stack'));
+const sideLabel = (side: Side) => props.canFlip || isDoubleSided.value
+  ? t('workspaceMain.imagePreview.' + side + 'Side')
+  : t('workspaceMain.imagePreview.title');
+const faceImage = (side: Side) => {
+  const image = props.currentImage;
+  return typeof image === 'string' ? image : image[side] || image.front;
+};
+const displayedImage = computed(() => faceImage(currentDisplaySide.value));
 
-// 图片预览状态
-const imageScale = ref(1);
-const imageOffsetX = ref(0);
-const imageOffsetY = ref(0);
-const imageContainer = ref<HTMLElement>();
+const createView = () => ({ ratio: .71, scale: 1, x: 0, y: 0, manual: false });
+const views = reactive({ front: createView(), back: createView() });
+const activeView = computed(() => views[currentDisplaySide.value]);
+const canvasArea = ref<HTMLElement>();
 const isDragging = ref(false);
 const isCopying = ref(false);
 
-// 新增：核心状态，用于判断视图是否由用户控制
-const isViewUserControlled = ref(false);
-
+let dragSide: Side = 'front';
 let dragStartX = 0;
 let dragStartY = 0;
 let dragStartOffsetX = 0;
 let dragStartOffsetY = 0;
 let dragAnimationFrameId: number;
 
-// 检测是否为移动端设备
-const checkIsMobile = () => {
-  const userAgent = navigator.userAgent.toLowerCase();
-  const isMobileDevice = /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini/i.test(userAgent);
-  const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-  const isSmallScreen = window.innerWidth <= 768;
-
-  isMobile.value = isMobileDevice || (hasTouch && isSmallScreen);
-  console.log('📱 设备检测:', { isMobileDevice, hasTouch, isSmallScreen, result: isMobile.value });
-};
-
-// 初始化移动端检测
-onMounted(() => {
-  checkIsMobile();
-  window.addEventListener('resize', checkIsMobile);
-});
+// The viewer changes size when switching orientation, hiding the sidebar or loading a new card.
+const observer = new ResizeObserver(() => fitAutomaticView());
+watch(canvasArea, (element, previous) => {
+  if (previous) observer.unobserve(previous);
+  if (element) observer.observe(element);
+}, { flush: 'post' });
 
 // 将 JPEG Blob 转为 PNG Blob（其他类型原样返回）
 const convertBlobToPng = async (blob: Blob): Promise<Blob> => {
@@ -340,118 +350,82 @@ const copyImageToClipboard = async () => {
   }
 };
 
-// 计算图片的适应缩放比例
-const calculateFitScale = (imageElement: HTMLImageElement) => {
-  if (!imageContainer.value) return 1;
-
-  const containerRect = imageContainer.value.getBoundingClientRect();
-
-  // 移动端和PC端使用不同的边距计算
-  const isMobileDevice = isMobile.value;
-  const horizontalMargin = isMobileDevice ? 20 : 40;
-  const verticalMargin = isMobileDevice ? 60 : 80; // 移动端减少顶部工具栏占用的空间
-
-  const containerWidth = containerRect.width - horizontalMargin;
-  const containerHeight = containerRect.height - verticalMargin;
-
-  const imageWidth = imageElement.naturalWidth;
-  const imageHeight = imageElement.naturalHeight;
-
-  if (imageWidth === 0 || imageHeight === 0) return 1;
-
-  // 计算适应容器的缩放比例
-  const scaleX = containerWidth / imageWidth;
-  const scaleY = containerHeight / imageHeight;
-
-  // 移动端允许稍微放大以确保更好的视觉效果
-  const maxScale = isMobileDevice ? 1.2 : 1;
-
-  // 取较小的缩放比例以保持图片完整显示
-  const fitScale = Math.min(scaleX, scaleY);
-
-  // 移动端特殊处理：如果图片太小，适当放大
-  if (isMobileDevice && fitScale < 0.5) {
-    return Math.min(0.8, fitScale * 1.6);
-  }
-
-  return Math.min(fitScale, maxScale);
+// 使用布局尺寸，避免弹窗入场动画影响缩放比例。图片本身保持原始尺寸。
+const fitSide = (side: Side) => {
+  const container = canvasArea.value?.querySelector<HTMLElement>(`[data-side="${side}"]`);
+  const img = container?.querySelector<HTMLImageElement>('.preview-image');
+  if (!container || !img?.naturalWidth || !img.naturalHeight) return;
+  const width = container.clientWidth - 24;
+  const height = container.clientHeight - 16;
+  if (width <= 0 || height <= 0) return;
+  const view = views[side];
+  view.manual = false;
+  view.scale = Math.min(width / img.naturalWidth, height / img.naturalHeight, 1);
+  view.x = view.y = 0;
 };
 
-// 【核心修改】图片加载完成时的处理
-const onImageLoad = (event: Event) => {
-  // 只有在视图不是由用户控制时，才自动适应
-  if (!isViewUserControlled.value) {
-    const img = event.target as HTMLImageElement;
-    nextTick(() => {
-      const fitScale = calculateFitScale(img);
-      imageScale.value = fitScale;
-      imageOffsetX.value = 0;
-      imageOffsetY.value = 0;
-      console.log('🖼️ 自动适应图片尺寸:', fitScale);
-    });
-  } else {
-    console.log('🔒 用户控制模式，跳过自动适应');
+const fitToContainer = () => fitSide(currentDisplaySide.value);
+const fitAutomaticView = () => {
+  for (const side of visibleSides.value) {
+    if (!views[side].manual) fitSide(side);
   }
 };
-
-// 适应窗口 - 用户主动操作，将视图控制权交还给自动适应
-const fitToContainer = () => {
-  const imageElement = document.querySelector('.preview-image') as HTMLImageElement;
-  if (imageElement) {
-    // 允许下一次加载时自动适应
-    isViewUserControlled.value = false;
-
-    // 立即执行一次适应
-    const fitScale = calculateFitScale(imageElement);
-    imageScale.value = fitScale;
-    imageOffsetX.value = 0;
-    imageOffsetY.value = 0;
-    console.log('🎯 手动适应窗口，重置用户控制状态');
-  }
-};
+function onImageLoad(event: Event, side: Side) {
+  const image = event.target as HTMLImageElement;
+  if (image.naturalHeight) views[side].ratio = image.naturalWidth / image.naturalHeight;
+  nextTick(fitAutomaticView);
+}
+watch(currentDisplaySide, fitAutomaticView, { flush: 'post' });
+watch([() => props.rows, paired], () => {
+  views.front.manual = views.back.manual = false;
+  nextTick(fitAutomaticView);
+});
 
 // 【修复】鼠标滚轮缩放 - PC端专用
-const handleImageWheel = (event: WheelEvent) => {
+const handleImageWheel = (event: WheelEvent, side: Side) => {
   // 如果是移动端，阻止PC端的滚轮缩放
   if (isMobile.value) return;
 
   event.preventDefault();
-  isViewUserControlled.value = true;
+  switchSide(side);
+  const view = views[side];
+  view.manual = true;
   const delta = event.deltaY > 0 ? -0.1 : 0.1;
-  imageScale.value = Math.max(0.1, Math.min(5, imageScale.value + delta));
+  view.scale = Math.max(0.1, Math.min(5, view.scale + delta));
 };
 
 // 【核心修改】放大 - 标记为用户控制
 const zoomIn = () => {
-  isViewUserControlled.value = true;
-  imageScale.value = Math.min(5, imageScale.value + 0.2);
+  activeView.value.manual = true;
+  activeView.value.scale = Math.min(5, activeView.value.scale + 0.2);
 };
 
 // 【核心修改】缩小 - 标记为用户控制
 const zoomOut = () => {
-  isViewUserControlled.value = true;
-  imageScale.value = Math.max(0.1, imageScale.value - 0.2);
+  activeView.value.manual = true;
+  activeView.value.scale = Math.max(0.1, activeView.value.scale - 0.2);
 };
 
 // 【核心修改】重置视图 - 标记为用户控制
 const resetImageView = () => {
-  isViewUserControlled.value = true;
-  imageScale.value = 1;
-  imageOffsetX.value = 0;
-  imageOffsetY.value = 0;
+  activeView.value.manual = true;
+  activeView.value.scale = 1;
+  activeView.value.x = 0;
+  activeView.value.y = 0;
 };
 
 // 【修复】开始拖拽 - PC端专用
-const startImageDrag = (event: MouseEvent) => {
+const startImageDrag = (event: MouseEvent, side: Side) => {
   // 如果是移动端，阻止PC端的拖拽
   if (isMobile.value) return;
 
-  isViewUserControlled.value = true;
+  if (event.button !== 0) return;
+  dragSide = side;
   isDragging.value = true;
   dragStartX = event.clientX;
   dragStartY = event.clientY;
-  dragStartOffsetX = imageOffsetX.value;
-  dragStartOffsetY = imageOffsetY.value;
+  dragStartOffsetX = views[side].x;
+  dragStartOffsetY = views[side].y;
 
   document.addEventListener('mousemove', handleImageDrag, { passive: true });
   document.addEventListener('mouseup', stopImageDrag);
@@ -469,8 +443,11 @@ const handleImageDrag = (event: MouseEvent) => {
     const deltaX = event.clientX - dragStartX;
     const deltaY = event.clientY - dragStartY;
 
-    imageOffsetX.value = dragStartOffsetX + deltaX;
-    imageOffsetY.value = dragStartOffsetY + deltaY;
+    if (!deltaX && !deltaY) return;
+    switchSide(dragSide);
+    views[dragSide].manual = true;
+    views[dragSide].x = dragStartOffsetX + deltaX;
+    views[dragSide].y = dragStartOffsetY + deltaY;
   });
 };
 
@@ -505,13 +482,13 @@ const handleTouchStart = (event: TouchEvent) => {
     const touch = event.touches[0];
     touchStartX.value = touch.clientX;
     touchStartY.value = touch.clientY;
-    touchStartOffsetX.value = imageOffsetX.value;
-    touchStartOffsetY.value = imageOffsetY.value;
+    touchStartOffsetX.value = activeView.value.x;
+    touchStartOffsetY.value = activeView.value.y;
     console.log('👆 单指触摸开始，位置:', touch.clientX, touch.clientY);
   } else if (event.touches.length === 2) {
     // 双指触摸 - 准备缩放
     touchStartDistance.value = getDistance(event.touches[0], event.touches[1]);
-    touchStartScale.value = imageScale.value;
+    touchStartScale.value = activeView.value.scale;
     console.log('🤚 双指触摸开始，初始距离:', touchStartDistance.value);
   }
 };
@@ -530,21 +507,21 @@ const handleTouchMove = (event: TouchEvent) => {
     const deltaX = touch.clientX - touchStartX.value;
     const deltaY = touch.clientY - touchStartY.value;
 
-    imageOffsetX.value = touchStartOffsetX.value + deltaX;
-    imageOffsetY.value = touchStartOffsetY.value + deltaY;
+    activeView.value.x = touchStartOffsetX.value + deltaX;
+    activeView.value.y = touchStartOffsetY.value + deltaY;
 
     // 标记为用户控制
-    isViewUserControlled.value = true;
+    activeView.value.manual = true;
   } else if (event.touches.length === 2) {
     // 双指缩放
     const currentDistance = getDistance(event.touches[0], event.touches[1]);
-    const scale = currentDistance / touchStartDistance.value;
+    const scale = currentDistance / Math.max(1, touchStartDistance.value);
 
-    imageScale.value = Math.max(0.1, Math.min(5, touchStartScale.value * scale));
+    activeView.value.scale = Math.max(0.1, Math.min(5, touchStartScale.value * scale));
 
     // 标记为用户控制
-    isViewUserControlled.value = true;
-    console.log('🔍 双指缩放:', imageScale.value.toFixed(2));
+    activeView.value.manual = true;
+    console.log('🔍 双指缩放:', activeView.value.scale.toFixed(2));
   }
 };
 
@@ -554,47 +531,21 @@ const handleTouchEnd = (event: TouchEvent) => {
 
   event.preventDefault();
   event.stopPropagation();
-  isTouching.value = false;
-  console.log('👋 触摸结束');
+  isTouching.value = event.touches.length > 0;
+  if (event.touches.length === 1) {
+    touchStartX.value = event.touches[0].clientX;
+    touchStartY.value = event.touches[0].clientY;
+    touchStartOffsetX.value = activeView.value.x;
+    touchStartOffsetY.value = activeView.value.y;
+  }
 };
 
-// 【核心修改】监听 imageKey 的变化
-watch(() => props.imageKey, (newKey, oldKey) => {
-  // 当 key 变化时，说明加载了一个全新的文件，此时应重置视图控制状态，允许自动适应
-  if (newKey !== oldKey) {
-    isViewUserControlled.value = false;
-    // 如果是新图片，重置显示面为正面
-    currentDisplaySide.value = 'front';
-    console.log(`✨ New image key detected: ${newKey}. Auto-fit re-enabled, reset to front side.`);
-  }
+// 同一张卡的两个预览各自保留缩放和拖动位置。
+watch(() => props.imageKey, () => {
+  views.front = createView();
+  views.back = createView();
+  nextTick(fitAutomaticView);
 });
-
-// 新增：监听 currentImage 的变化，特别是双面卡牌数据结构的变化
-watch(() => props.currentImage, (newImage, oldImage) => {
-  // 检测双面卡牌数据结构的变化
-  const wasDoubleSided = typeof oldImage === 'object' && oldImage.front;
-  const isDoubleSidedNow = typeof newImage === 'object' && newImage.front;
-
-  if (isDoubleSidedNow && !wasDoubleSided) {
-    // 从单面卡牌切换到双面卡牌，或加载新的双面卡牌
-    console.log('🔄 双面卡牌数据加载，重置为正面显示');
-    currentDisplaySide.value = 'front';
-    // 允许自动适应新图片
-    isViewUserControlled.value = false;
-  }
-
-  // 如果图片被清空，重置所有状态
-  if (!newImage) {
-    isViewUserControlled.value = false;
-    imageScale.value = 1;
-    imageOffsetX.value = 0;
-    imageOffsetY.value = 0;
-    currentDisplaySide.value = 'front';
-    console.log('🗑️ 图片被清空，重置所有状态');
-  }
-}, { deep: true });
-
-// 注意：上面的watch已经包含了图片为空的情况处理，不需要重复监听
 
 // 导出方法供父组件调用
 defineExpose({
@@ -607,7 +558,7 @@ defineExpose({
 onUnmounted(() => {
   document.removeEventListener('mousemove', handleImageDrag);
   document.removeEventListener('mouseup', stopImageDrag);
-  window.removeEventListener('resize', checkIsMobile);
+  observer.disconnect();
 
   if (dragAnimationFrameId) {
     cancelAnimationFrame(dragAnimationFrameId);
@@ -620,35 +571,36 @@ onUnmounted(() => {
 .image-pane {
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-  transition: width var(--resize-transition);
-  will-change: width;
-  height: 100vh !important; /* 强制占满高度 */
-  min-height: 100vh !important; /* 强制最小高度 */
+  background: var(--bg-2);
+  flex: none;
+  container-type: inline-size;
+  position: relative;
+  height: 100%;
+  min-height: 0;
 }
 
 .pane-header {
   flex-shrink: 0;
-  padding: 8px 12px; /* 减少内边距 */
-  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  min-height: 40px; /* 设置最小高度 */
+  min-height: 50px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--sp3) 0 22px;
+  background: var(--bg-3);
+  color: var(--fg);
+  border-bottom: 1px solid var(--line);
 }
 
 .pane-title {
-  font-weight: 600;
-  font-size: 13px; /* 稍微减小字体 */
-  color: white;
+  font-weight: 650;
+  font-size: var(--fs-md);
+  color: var(--fg);
 }
 
 .image-content {
   flex: 1;
-  position: relative;
   overflow: hidden;
-  background: linear-gradient(145deg, #f8fafc 0%, #e2e8f0 100%);
+  background: var(--stage) radial-gradient(var(--stage-dot) 0.8px, transparent 1px) center / 18px 18px;
   display: flex;
   flex-direction: column;
   min-height: 0; /* 确保flex子元素能正确计算高度 */
@@ -662,7 +614,7 @@ onUnmounted(() => {
   align-items: center;
   cursor: grab;
   overflow: hidden;
-  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
+
   flex: 1; /* 确保image-viewer能占据所有可用空间 */
   min-height: 0; /* 确保flex子元素能正确计算高度 */
 }
@@ -673,13 +625,17 @@ onUnmounted(() => {
 }
 
 .preview-image {
+  flex: none;
   max-width: none;
   max-height: none;
   user-select: none;
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow);
   will-change: transform;
 }
+
+.image-placeholder :deep(.n-empty__description),
+.image-placeholder :deep(.n-empty__icon) { color: var(--fg-3); }
 
 .image-placeholder {
   width: 100%;
@@ -687,43 +643,108 @@ onUnmounted(() => {
   display: flex;
   justify-content: center;
   align-items: center;
-  background: radial-gradient(circle at center, rgba(102, 126, 234, 0.1) 0%, transparent 70%);
 }
 
-.card-side-switch {
+.card-side-switch, .image-controls {
+  display: flex;
+  justify-content: center;
+  padding: 10px;
+  flex: none;
+}
+.card-side-switch { padding-bottom: 2px; }
+.card-side-switch :deep(.n-button) { min-width: 64px; }
+.image-controls { padding-top: 4px; padding-bottom: 14px; }
+.tool-label { margin-left: 6px; }
+@container (max-width: 435px) {
+  .tool-label { display: none; }
+}
+.canvas-area {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  padding: 10px 6px;
+}
+.image-viewer { min-width: 0; }
+.canvas-area.paired {
+  container-type: size;
+  justify-content: center;
+  gap: clamp(4px, 1vw, 20px);
+}
+.paired .image-viewer {
+  max-width: calc(100cqh * var(--ratio) * 1.22 + 24px);
+  border-radius: var(--r);
+}
+.paired .image-viewer[aria-pressed="true"] .preview-image {
+  outline: var(--edge) solid var(--blue);
+  outline-offset: var(--edge);
+}
+.paired .image-viewer[aria-pressed="false"]:hover .preview-image {
+  outline: var(--edge) solid var(--blue-line);
+  outline-offset: var(--edge);
+}
+.preview-heading {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.preview-actions { grid-column: 3; justify-self: end; }
+.face-strip {
+  display: inline-flex;
+  gap: 2px;
+  background: var(--bg-2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  padding: 2px;
+}
+.face-strip button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  min-width: 62px;
+  padding: 0 10px;
+  color: var(--fg-2);
+  font-size: var(--fs-sm);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.face-strip button:hover { color: var(--blue); background: var(--bg-3); }
+.face-strip button[aria-pressed="true"] {
+  color: var(--blue);
+  background: var(--blue-bg);
+  font-weight: 600;
+}
+.face-strip img { width: 28px; height: 24px; object-fit: contain; }
+.rows .has-switch .pane-title { display: none; }
+.rows .face-strip { justify-self: start; }
+@container (max-width: 495px) {
+  .has-switch .pane-title { display: none; }
+  .face-strip { justify-self: start; }
+}
+@container (max-width: 390px) {
+  .face-strip img { display: none; }
+}
+.image-controls { padding: 10px; border-top: 1px solid var(--line); background: var(--bg-2); }
+.rows .image-controls {
   position: absolute;
-  top: 20px;
-  left: 20px;
-  z-index: 10;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(10px);
-  border-radius: 8px;
-  padding: 4px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-}
-
-.card-side-switch :deep(.n-button) {
-  min-width: 60px;
-  font-weight: 500;
-  transition: all 0.2s ease;
-}
-
-.card-side-switch :deep(.n-button--primary-type) {
-  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
-}
-
-.image-controls {
-  position: absolute;
-  bottom: 20px;
+  top: 0;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(10px);
-  border-radius: 12px;
-  padding: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: none;
+  background: transparent;
+}
+@container (max-width: 680px) {
+  .rows .face-strip img { display: none; }
+}
+@container (max-width: 740px) {
+  .rows .tool-label { display: none; }
+}
+@container (max-width: 495px) {
+  .rows .face-strip img { display: none; }
+  .rows .image-controls { left: 56%; }
 }
 
 /* 卡牌加载动画样式 */
@@ -733,7 +754,6 @@ onUnmounted(() => {
   display: flex;
   justify-content: center;
   align-items: center;
-  background: radial-gradient(circle at center, rgba(102, 126, 234, 0.05) 0%, transparent 70%);
 }
 
 .card-shape {
@@ -748,7 +768,7 @@ onUnmounted(() => {
   border: 2px solid rgba(255, 255, 255, 0.2);
   box-shadow:
     0 20px 40px rgba(0, 0, 0, 0.1),
-    0 0 80px rgba(102, 126, 234, 0.1),
+    0 0 80px var(--blue-bg),
     inset 0 0 20px rgba(255, 255, 255, 0.1);
   position: relative;
   overflow: hidden;
@@ -764,7 +784,7 @@ onUnmounted(() => {
   bottom: 0;
   background: linear-gradient(45deg,
     transparent 30%,
-    rgba(102, 126, 234, 0.1) 50%,
+    var(--blue-bg) 50%,
     transparent 70%);
   animation: cardShine 4s ease-in-out infinite;
 }
@@ -783,8 +803,8 @@ onUnmounted(() => {
 .loading-spinner {
   width: 48px;
   height: 48px;
-  border: 4px solid rgba(102, 126, 234, 0.1);
-  border-top: 4px solid #667eea;
+  border: 4px solid var(--blue-bg);
+  border-top: 4px solid var(--blue);
   border-radius: 50%;
   animation: spinnerRotation 1s linear infinite;
   margin-bottom: 20px;
@@ -793,7 +813,7 @@ onUnmounted(() => {
 .loading-text {
   font-size: 16px;
   font-weight: 500;
-  color: #667eea;
+  color: var(--blue);
   text-align: center;
   animation: textPulse 2s ease-in-out infinite;
 }
@@ -840,65 +860,13 @@ onUnmounted(() => {
   }
 }
 
-/* 移动端专用样式 */
+/* 操作区独占一行，横屏时也不会挡住卡面。 */
 .mobile-controls {
-  position: absolute;
-  bottom: 30px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 15;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(15px);
-  border-radius: 20px;
-  padding: 8px 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-/* 强制移动端占满高度 */
-@media (max-width: 768px) {
-  .image-pane {
-    height: 100vh !important;
-    min-height: 100vh !important;
-  }
-
-  .image-content {
-    flex: 1 !important;
-    height: calc(100vh - 40px) !important; /* 减去标题栏高度 */
-    min-height: calc(100vh - 40px) !important;
-  }
-
-  .image-viewer {
-    flex: 1 !important;
-    height: calc(100vh - 120px) !important; /* 减去标题栏和控制按钮高度 */
-    min-height: calc(100vh - 120px) !important;
-  }
-}
-
-.mobile-card-side-switch :deep(.n-button) {
-  min-width: 70px;
-  font-weight: 600;
-  padding: 8px 16px;
-  border-radius: 16px;
-  transition: all 0.3s ease;
-}
-
-.mobile-card-side-switch :deep(.n-button--primary-type) {
-  background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
-  border: none;
-  box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
-}
-
-.mobile-card-side-switch :deep(.n-button--default-type) {
-  background: rgba(248, 250, 252, 0.9);
-  border: 1px solid rgba(226, 232, 240, 0.6);
-  color: #64748b;
-}
-
-.mobile-card-side-switch :deep(.n-button--default-type:hover) {
-  background: rgba(241, 245, 249, 0.95);
-  border-color: rgba(203, 213, 225, 0.8);
-  color: #475569;
+  flex: none;
+  text-align: center;
+  background: var(--bg-2);
+  border-top: 1px solid var(--line);
+  padding: 10px 0 max(10px, env(safe-area-inset-bottom));
 }
 
 .image-viewer.is-mobile {
@@ -952,11 +920,6 @@ onUnmounted(() => {
     display: none;
   }
 
-  /* 确保移动端控件显示 */
-  .mobile-controls {
-    display: block !important;
-  }
-
   /* 移动端内容区域优化 - 只在移动设备上生效 */
   .image-content {
     overflow: hidden;
@@ -964,7 +927,7 @@ onUnmounted(() => {
 
   /* 移动端图片查看器优化 - 只在移动设备上生效 */
   .image-viewer {
-    padding: 5px; /* 进一步减少内边距 */
+    box-sizing: border-box;
     touch-action: none;
     position: relative;
     /* 强制阻止所有触摸行为 */
@@ -975,31 +938,11 @@ onUnmounted(() => {
   }
 
   .preview-image {
-    max-width: calc(100vw - 20px); /* 减少边距 */
-    max-height: calc(100vh - 100px); /* 增加可用高度 */
-    pointer-events: none; /* 防止图片本身的触摸事件干扰 */
-    object-fit: contain; /* 确保图片适应容器 */
+    pointer-events: none;
   }
 }
 
 @media (max-width: 480px) {
-  .image-pane {
-    height: 100vh !important;
-    min-height: 100vh !important;
-  }
-
-  .image-content {
-    flex: 1 !important;
-    height: calc(100vh - 35px) !important; /* 减去更小的标题栏高度 */
-    min-height: calc(100vh - 35px) !important;
-  }
-
-  .image-viewer {
-    flex: 1 !important;
-    height: calc(100vh - 115px) !important; /* 减去标题栏和控制按钮高度 */
-    min-height: calc(100vh - 115px) !important;
-  }
-
   .card-shape {
     width: 180px;
     height: 252px;
@@ -1013,23 +956,6 @@ onUnmounted(() => {
 
   .loading-text {
     font-size: 12px;
-  }
-
-  .mobile-controls {
-    bottom: 20px;
-    padding: 6px 12px;
-  }
-
-  .mobile-card-side-switch :deep(.n-button) {
-    min-width: 60px;
-    padding: 6px 12px;
-    font-size: 14px;
-  }
-
-  .preview-image {
-    max-width: calc(100vw - 15px); /* 进一步减少边距 */
-    max-height: calc(100vh - 85px); /* 进一步增加可用高度 */
-    object-fit: contain; /* 确保图片适应容器 */
   }
 
   /* 更小的标题栏 */

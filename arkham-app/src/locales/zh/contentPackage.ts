@@ -22,7 +22,7 @@ export default {
       cards: '卡牌管理',
       encounters: '遭遇组',
       export: '导出设置',
-      numbering: '自动编号',
+      numbering: '包内编排',
       onlineExport: '线上导出'
     },
     sections: {
@@ -34,6 +34,9 @@ export default {
     },
     fields: {
       code: '标识ID',
+      slug: '内容包 slug',
+      arkhambuildImageBase: '本地卡图 base URL',
+      arkhamhorrorHomebrewRoot: 'ArkhamHorror 图源根目录',
       name: '名称',
       description: '描述',
       author: '作者',
@@ -48,6 +51,9 @@ export default {
     editMeta: {
       title: '编辑内容包信息',
       namePlaceholder: '请输入内容包名称',
+      slugPlaceholder: '请输入稳定内容包标识（如 local-dev，用于卡牌 code 前缀 :slug:NNN）',
+      arkhambuildImageBasePlaceholder: '本地卡图服务 base（如 http://localhost:8080/img/arkham），留空则不自动生成 image_url',
+      arkhamhorrorHomebrewRootPlaceholder: 'ArkhamHorror 的 frontend/homebrew 目录（如 /home/you/Projects/ArkhamHorror/frontend/homebrew），AVIF 将直出到 <root>/<slug>/img/cards/',
       descriptionPlaceholder: '请输入内容包描述',
       authorPlaceholder: '请输入作者名称',
       languagePlaceholder: '请选择内容包语言',
@@ -172,23 +178,25 @@ export default {
       description: '该功能将在后续版本中实现'
     },
     tts: {
-      title: '导出到TTS物品',
-      description: '将内容包导出为TTS可用的JSON文件，包含所有已生成图片的卡牌（支持云端图片和本地图片）',
+      title: 'Tabletop Simulator 物品',
+      description: '生成 TTS 物品 JSON，只包含已有本地或云端卡图的卡牌。',
       packageName: '内容包名称',
       cardCount: '卡牌数量',
       cardsWithImages: '有图片的卡牌',
       exportStatus: '导出状态',
       canExport: '可导出',
+      outdated: '卡图待更新',
+      outdatedHint: '编排已变更。TTS 会沿用现有图片，请先在卡牌管理中更新卡图。',
       needImages: '需要生成图片',
       cardExportStatus: '卡牌导出状态',
-      exportTTSItems: '导出TTS物品',
+      exportTTSItems: '导出 TTS 物品',
       exportLogs: '导出日志',
       close: '关闭',
       openFolder: '打开文件夹'
     },
     arkhamdb: {
-      title: '导出到ArkhamDB格式',
-      description: '将内容包导出为ArkhamDB格式的JSON文件，适用于arkham.build扩展包制作',
+      title: 'ArkhamDB 扩展包',
+      description: '导出全部卡牌的属性、标签和元数据，供 arkham.build 上传扩展包。',
       packageName: '内容包名称',
       cardCount: '卡牌数量',
       packageCode: '内容包代码',
@@ -200,13 +208,40 @@ export default {
         '• 可直接用于arkham.build网站的扩展包上传',
         '• 包含完整的卡牌属性、标签和元数据信息'
       ],
-      exportArkhamDB: '导出ArkhamDB格式',
+      exportArkhamDB: '导出 ArkhamDB',
       exportLogs: 'ArkhamDB导出日志',
       close: '关闭',
       openFolder: '打开文件夹',
       success: {
         ttsExportSuccess: 'TTS物品导出成功！',
         arkhamdbExportSuccess: 'ArkhamDB格式导出成功！'
+      }
+    },
+    arkhambuild: {
+      title: 'arkham.build 自定义内容',
+      description: '首次导出全部卡牌，以后只更新已修改的卡牌、关联数据和缺失的卡图。',
+      skipImages: '本次不更新卡图',
+      openImages: '打开卡图目录',
+      openFailed: '无法打开卡图目录',
+      jsonSummary: 'JSON · 转换 {converted} 张，复用 {reused} 张，移除 {removed} 张',
+      imageSummary: '卡图 · 生成 {rendered} 张，复用 {reused} 张',
+      unchanged: 'JSON 内容未变，保留原文件。',
+      packageName: '内容包名称',
+      cardCount: '卡牌数量',
+      slug: '内容包 slug',
+      alwaysExportable: '可导出',
+      exportStatus: '导出状态',
+      exportDescription: '导出说明',
+      exportDetails: [
+        '• 卡牌 code = :slug:NNN（如 :local-dev:001），自动生成可手动修改',
+        '• 在 arkham.build 的 Settings → Fan-made content → Import from file 导入',
+        '• 同一 code 需与 ArkhamHorror 内置 Homebrew 卡一致，卡组即可导入运行'
+      ],
+      exportArkhambuild: '导出 arkham.build',
+      onlyJson: '只导出 JSON（不导出卡图）',
+      onlyJsonHint: '卡图已单独导出或使用官方默认卡背时勾选，导出会快很多',
+      success: {
+        arkhambuildExportSuccess: 'arkham.build 自定义内容导出成功！'
       }
     }
   },
@@ -416,6 +451,8 @@ export default {
     },
     actions: {
       generatePlan: '生成编号方案',
+      refreshBuildCode: '按 slug 刷新 build_code',
+      refreshBuildCodeSuccess: 'build_code 已刷新',
       applyPlan: '应用方案',
       cancelPlan: '取消'
     },

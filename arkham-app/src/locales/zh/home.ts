@@ -1,16 +1,27 @@
 export default {
+  artwork: '图源',
+  lastCard: '上次编辑 · {name}',
+  resume: '继续编辑「{name}」',
+  brand: '卡牌设计工坊',
+  start: '打开项目',
+  confirmClear: '确定清空最近项目记录？文件夹和卡牌会保留。',
+  remove: '从记录中移除 {name}',
+  retry: '重新连接',
+  collapse: '收起导航',
+  expand: '展开导航',
+
   title: '阿卡姆印牌姬',
   subtitle: '专业的卡牌设计工具',
   
   actions: {
-    openProject: '打开项目文件夹',
-    openProjectDesc: '选择包含卡牌文件的文件夹开始工作',
+    openProject: '选择文件夹',
+    openProjectDesc: '选择已有项目文件夹，或用空文件夹开始新项目。',
     selecting: '正在选择文件夹...'
   },
   
   serviceStatus: {
-    connected: '后端服务已连接',
-    disconnected: '后端服务离线',
+    connected: '已连接',
+    disconnected: '连接中断',
     workspace: '工作空间: {name}'
   },
   

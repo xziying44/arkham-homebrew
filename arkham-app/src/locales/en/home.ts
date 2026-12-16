@@ -1,10 +1,21 @@
 export default {
+  artwork: 'Artwork',
+  lastCard: 'Last edited · {name}',
+  resume: 'Resume {name}',
+  brand: 'Card Studio',
+  start: 'Projects',
+  confirmClear: 'Clear recent projects? Your folders and cards will be kept.',
+  remove: 'Remove {name} from recent projects',
+  retry: 'Retry',
+  collapse: 'Collapse navigation',
+  expand: 'Expand navigation',
+
   title: 'Arkham Card Maker',
   subtitle: 'Professional Card Design Tool',
   
   actions: {
     openProject: 'Open Project Folder',
-    openProjectDesc: 'Select a folder containing card files to start working',
+    openProjectDesc: 'Open an existing project folder or start with an empty one.',
     selecting: 'Selecting folder...'
   },
   

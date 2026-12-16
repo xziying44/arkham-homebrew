@@ -20,9 +20,11 @@ export class CardService {
      * @returns base64编码的图片数据
      * @throws {ApiError} 当生成失败时抛出错误
      */
-    public static async generateCard(cardData: CardData): Promise<any> {
+    public static async generateCard(cardData: CardData, thumbnail = false, context?: { package_path?: string; card_filename?: string; card_language?: string }): Promise<any> {
         try {
             const requestData: GenerateCardRequest = {
+                ...context,
+                ...(thumbnail ? { thumbnail } : {}),
                 json_data: cardData
             };
 
@@ -89,19 +91,26 @@ export class CardService {
         cardData: CardData,
         filename: string,
         options?: {
+            packagePath?: string;
+            cardFilename?: string;
+            cardLanguage?: string;
             parentPath?: string;
             format?: 'PNG' | 'JPG';
             quality?: number;
             rotateLandscape?: boolean;
+            watermark?: SaveCardEnhancedRequest['watermark'];
         }
-    ): Promise<string[]> {
+    ): Promise<SaveCardData> {
         try {
             const requestData: SaveCardEnhancedRequest = {
+                ...(options?.cardLanguage && { card_language: options.cardLanguage }),
+                ...(options?.packagePath && { package_path: options.packagePath, card_filename: options.cardFilename }),
                 json_data: cardData,
                 filename,
                 parent_path: options?.parentPath,
                 format: options?.format || 'JPG',
                 quality: options?.quality || 95,
+                watermark: options?.watermark,
                 rotate_landscape: options?.rotateLandscape || false
             };
 
@@ -113,7 +122,9 @@ export class CardService {
                 }
             );
 
-            return response.data.data || [];
+            const result = response.data.data;
+            if (!result?.saved_files) throw new ApiError(4005, '保存卡图失败');
+            return result;
         } catch (error) {
             if (error instanceof ApiError) {
                 throw error;

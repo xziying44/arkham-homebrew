@@ -269,12 +269,12 @@ const onToggleExpand = (payload: { status: boolean; node: VvtNode }) => {
 }
 
 :deep(.vir-tree-wrap::-webkit-scrollbar-thumb) {
-  background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
+  background: var(--blue);
   border-radius: 6px;  /* 手柄圆角：*/
   border: 2px solid rgba(255, 255, 255, 0.2);  /* 边框：1px → 2px (2倍) */
 }
 
 :deep(.vir-tree-wrap::-webkit-scrollbar-thumb:hover) {
-  background: linear-gradient(180deg, #5a67d8 0%, #6b46c1 100%);
+  background: linear-gradient(180deg, var(--blue) 0%, #6b46c1 100%);
 }
 </style>

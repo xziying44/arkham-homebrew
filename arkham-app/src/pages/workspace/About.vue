@@ -162,7 +162,7 @@ const copyToClipboard = async (text: string) => {
   padding: 2rem;
   height: 100%;
   overflow-y: auto;
-  background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+  background: linear-gradient(135deg, var(--bg-3) 0%, #c3cfe2 100%);
 }
 
 .about-content {
@@ -174,7 +174,7 @@ const copyToClipboard = async (text: string) => {
   text-align: center;
   margin-bottom: 3rem;
   padding: 2rem;
-  background: white;
+  background: var(--bg-2);
   border-radius: 20px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
 }
@@ -185,14 +185,14 @@ const copyToClipboard = async (text: string) => {
 }
 
 .app-title {
-  color: #2c3e50;
+  color: var(--fg);
   font-size: 2.5rem;
   margin: 0 0 0.5rem 0;
   font-weight: 700;
 }
 
 .app-subtitle {
-  color: #7f8c8d;
+  color: var(--fg-3);
   font-size: 1.1rem;
   margin: 0;
 }
@@ -206,7 +206,7 @@ const copyToClipboard = async (text: string) => {
 }
 
 .section {
-  background: white;
+  background: var(--bg-2);
   border-radius: 15px;
   padding: 2rem;
   box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
@@ -219,7 +219,7 @@ const copyToClipboard = async (text: string) => {
 }
 
 .section h2 {
-  color: #2c3e50;
+  color: var(--fg);
   margin: 0 0 1.5rem 0;
   font-size: 1.3rem;
   font-weight: 600;
@@ -229,7 +229,7 @@ const copyToClipboard = async (text: string) => {
 }
 
 .section-text {
-  color: #5a6c7d;
+  color: var(--fg-2);
   line-height: 1.6;
   margin: 0;
 }
@@ -239,13 +239,13 @@ const copyToClipboard = async (text: string) => {
   align-items: center;
   gap: 1.5rem;
   padding: 1rem;
-  background: #f8f9fa;
+  background: var(--bg-3);
   border-radius: 12px;
 }
 
 .author-avatar {
   font-size: 3rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: var(--blue);
   width: 80px;
   height: 80px;
   border-radius: 50%;
@@ -255,13 +255,13 @@ const copyToClipboard = async (text: string) => {
 }
 
 .author-info h3 {
-  color: #2c3e50;
+  color: var(--fg);
   margin: 0 0 0.25rem 0;
   font-size: 1.2rem;
 }
 
 .author-info>p {
-  color: #7f8c8d;
+  color: var(--fg-3);
   margin: 0 0 1rem 0;
   font-size: 0.9rem;
 }
@@ -280,7 +280,7 @@ const copyToClipboard = async (text: string) => {
 
 .contact-label {
   font-weight: 500;
-  color: #5a6c7d;
+  color: var(--fg-2);
   font-size: 0.9rem;
 }
 
@@ -289,7 +289,7 @@ const copyToClipboard = async (text: string) => {
 }
 
 .copyable {
-  background: #e3f2fd;
+  background: var(--blue-bg);
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
   cursor: pointer;
@@ -299,7 +299,7 @@ const copyToClipboard = async (text: string) => {
 }
 
 .copyable:hover {
-  background: #bbdefb;
+  background: var(--blue-bg);
 }
 
 .copy-hint {
@@ -327,23 +327,23 @@ const copyToClipboard = async (text: string) => {
   align-items: flex-start;
   gap: 1.5rem;
   padding: 1rem;
-  background: #f8f9fa;
+  background: var(--bg-3);
   border-radius: 12px;
 }
 
 .github-icon {
   font-size: 2.5rem;
-  color: #f39c12;
+  color: var(--amber);
 }
 
 .github-info h3 {
-  color: #2c3e50;
+  color: var(--fg);
   margin: 0 0 0.5rem 0;
   font-size: 1.1rem;
 }
 
 .github-info>p {
-  color: #7f8c8d;
+  color: var(--fg-3);
   margin: 0 0 1rem 0;
   font-size: 0.9rem;
 }
@@ -353,27 +353,27 @@ const copyToClipboard = async (text: string) => {
   align-items: center;
   gap: 1rem;
   padding: 0.75rem;
-  background: #e8f5e8;
+  background: var(--green-bg);
   border-radius: 8px;
   cursor: pointer;
   transition: background-color 0.2s ease;
 }
 
 .github-link:hover {
-  background: #d4edda;
+  background: var(--green-bg);
 }
 
 .link-text {
   flex: 1;
   font-family: monospace;
-  color: #2c3e50;
+  color: var(--fg);
   font-size: 0.9rem;
   word-break: break-all;
 }
 
 .copy-btn {
-  background: #28a745;
-  color: white;
+  background: var(--action);
+  color: var(--on-action);
   border: none;
   padding: 0.5rem 1rem;
   border-radius: 6px;
@@ -384,7 +384,7 @@ const copyToClipboard = async (text: string) => {
 }
 
 .copy-btn:hover {
-  background: #218838;
+  background: var(--action-hover);
 }
 
 .features-grid {
@@ -396,7 +396,7 @@ const copyToClipboard = async (text: string) => {
 .feature-item {
   text-align: center;
   padding: 1.5rem;
-  background: #f8f9fa;
+  background: var(--bg-3);
   border-radius: 12px;
   transition: transform 0.2s ease;
 }
@@ -411,20 +411,20 @@ const copyToClipboard = async (text: string) => {
 }
 
 .feature-item h4 {
-  color: #2c3e50;
+  color: var(--fg);
   margin: 0 0 0.5rem 0;
   font-size: 1rem;
 }
 
 .feature-item p {
-  color: #7f8c8d;
+  color: var(--fg-3);
   margin: 0;
   font-size: 0.85rem;
   line-height: 1.4;
 }
 
 .version-info {
-  background: #f8f9fa;
+  background: var(--bg-3);
   padding: 1.5rem;
   border-radius: 12px;
 }
@@ -434,7 +434,7 @@ const copyToClipboard = async (text: string) => {
   justify-content: space-between;
   align-items: center;
   padding: 0.5rem 0;
-  border-bottom: 1px solid #e9ecef;
+  border-bottom: 1px solid var(--line);
 }
 
 .version-item:last-child {
@@ -443,13 +443,13 @@ const copyToClipboard = async (text: string) => {
 
 .version-label {
   font-weight: 500;
-  color: #5a6c7d;
+  color: var(--fg-2);
 }
 
 .version-value {
   font-family: monospace;
-  color: #2c3e50;
-  background: white;
+  color: var(--fg);
+  background: var(--bg-2);
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
 }
@@ -478,7 +478,7 @@ const copyToClipboard = async (text: string) => {
 }
 
 .spacer-content p {
-  color: #7c3aed;
+  color: var(--blue);
   font-size: 1rem;
   font-weight: 500;
   margin: 0;
@@ -500,8 +500,8 @@ const copyToClipboard = async (text: string) => {
   position: fixed;
   top: 2rem;
   right: 2rem;
-  background: #28a745;
-  color: white;
+  background: var(--green);
+  color: var(--bg-2);
   padding: 0.75rem 1.5rem;
   border-radius: 8px;
   font-weight: 500;

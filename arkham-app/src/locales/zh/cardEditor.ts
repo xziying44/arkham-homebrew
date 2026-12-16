@@ -1,12 +1,26 @@
 export default {
+  icons: {
+    bank: '图标库', back: '返回调整', search: '搜索名称或编号', core: '第二季基础',
+    error: '无法加载本地图标库', credit: '社区整理的卡包与遭遇组图标',
+    saveDirectory: '保存设置后，即可在新目录中管理图标。',
+    manage: '图标设置', import: '导入 SVG', pick: '选择已有图标',
+    encounter: '遭遇组图标', footer: '底部图标', scale: '缩放', x: '水平偏移', y: '垂直偏移',
+    contrast: '切换预览背景', reset: '恢复默认', cancel: '取消', save: '保存并使用',
+    hint: '拖动图标调整位置。虚线表示卡框中的默认范围，偏移按该范围的百分比计算。保存后，工作区内所有引用此图标的卡牌都会沿用这些设置。'
+  },
   // FormField 组件
   field: {
+    dreaming: '梦境',
+    dreamingHint: '梦境值写在正文开头，例如「梦境 2。」',
     pleaseEnter: '请输入{name}',
     pleaseSelect: '请选择{name}',
     add: '添加{name}',
     input: '输入{name}',
     addItem: '添加',
     viewFieldDescription: '查看字段说明',
+    selectCard: '选择卡牌',
+    clickToSelectCard: '选择关联卡牌',
+    clear: '清除',
     fieldDescription: '字段说明',
     help: '帮助',
     close: '关闭',
@@ -19,6 +33,14 @@ export default {
     fileSizeExceeded: '文件大小超过限制，最大支持 {size}',
     fileReadFailed: '文件读取失败',
     imageProcessFailed: '图片处理失败，请重试',
+    code: '卡牌编号',
+    autoCode: '导出时自动生成',
+    moveEarlier: '向前移动',
+    moveLater: '向后移动',
+    confirmEdit: '确认修改',
+    skillHint: '输入或插入图标',
+    insertSkill: '插入{name}',
+    traitHint: '点击编辑，拖动排序',
     editItem: '编辑项目',
     moveUp: '上移',
     moveDown: '下移',
@@ -27,6 +49,8 @@ export default {
 
   // FormEditPanel 组件
   panel: {
+    expand: '展开',
+    collapse: '收起',
     close: '关闭',
     cardEditor: '卡牌编辑器',
     importJson: '导入JSON',
@@ -78,14 +102,15 @@ export default {
     // 卡牌信息
     cardInfo: '卡牌信息',
     advancedTextLayout: '高级文本布局',
-    illustrator: '🎨 插画作者',
-    encounterGroupNumber: '📋 遭遇组序号',
-    cardNumber: '📋 卡牌序号',
-    cardRemarks: '📝 卡牌备注信息',
+    illustrator: '插画作者',
+    encounterGroupNumber: '遭遇组序号',
+    cardNumber: '卡牌序号',
+    cardRemarks: '卡牌备注',
     cardQuantity: '卡牌数量',
     copyright: '版权信息',
-    footerIcon: '底部图标（优先级高于工作区设置）',
-    footerIconPlaceholder: '可选：选择根目录下的 PNG 作为页脚图标',
+    footerIcon: '底部图标',
+    footerIconHint: '选定的图标优先于工作区设置。支持 PNG 和 SVG。',
+    footerIconPlaceholder: '使用工作区默认图标',
     investigatorFooterType: '调查员页脚样式',
     investigatorFooterTypeNormal: '普通',
     investigatorFooterTypeBigArt: '大画特效',
@@ -118,7 +143,7 @@ export default {
     save: '保存',
 
     // 快捷键
-    ctrlS: '(Ctrl+S)',
+    ctrlS: 'Ctrl+S',
 
     // 消息提示
     noFileSelected: '未选择文件',
@@ -174,12 +199,13 @@ export default {
 
   // 快速导航
   nav: {
+    jump: '跳转至编辑区域',
     cardType: '卡牌类型',
     properties: '卡牌属性',
     illustration: '插画布局',
     textLayout: '文本布局',
-    cardInfo: '卡牌信息',
-    ttsScript: 'TTS脚本',
+    cardInfo: '构筑与关联',
+    ttsScript: 'TTS 选项',
     tags: '标签编辑',
     deckOptions: '牌库选项'
   },
@@ -198,12 +224,25 @@ export default {
     allUsedHint: '已使用全部可选标记',
     tokenSkull: '骷髅',
     tokenCultist: '异教徒',
-    tokenTablet: '石板',
-    tokenElderThing: '古神'
+    tokenTablet: '碑匾',
+    tokenElderThing: '古老者'
   },
 
   // 卡牌属性分组标签
+  shortGroups: {
+    basic: '基础',
+    stats: '数值',
+    text: '文本',
+    location: '地点',
+    encounter: '遭遇',
+    art: '插画',
+    other: '其他',
+    deck: '牌库',
+    tts: 'TTS',
+  },
   groups: {
+    deck: '牌库规则',
+    tts: 'TTS',
     basic: '基础信息',
     stats: '数值属性',
     text: '文本内容',
@@ -263,11 +302,11 @@ export default {
 
   // 职阶选择器
   classSelector: {
-    guardian: '守护者',
+    guardian: '守卫者',
     seeker: '探求者',
     rogue: '流浪者',
     mystic: '潜修者',
-    survivor: '生存者',
+    survivor: '求生者',
     neutral: '中立',
     weakness: '弱点',
     multiclass: '多职阶',
@@ -277,6 +316,7 @@ export default {
 
   // 槽位选择器
   slotSelector: {
+    none: '无',
     ally: '盟友',
     body: '身体',
     accessory: '饰品',
@@ -284,6 +324,7 @@ export default {
     twoHands: '双手',
     arcane: '法术',
     twoArcane: '双法术',
+    head: '头部',
     tarot: '塔罗'
   },
 
@@ -317,7 +358,7 @@ export default {
   // 标签编辑
   tags: {
     title: '卡牌标签',
-    description: '为卡牌设置特殊属性标签，这些标签将在导出时保留',
+    description: '导出时保留所选标签',
     permanent: {
       label: '永久卡牌',
       name: '永久',

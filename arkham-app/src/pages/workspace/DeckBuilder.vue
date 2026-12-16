@@ -571,10 +571,10 @@ onUnmounted(() => {
 
 <style scoped>
 .deck-builder-container {
-  height: 100vh;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  background: #f8f9fa;
+  background: var(--bg-3);
 }
 
 .deck-builder-header {
@@ -582,11 +582,11 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.5rem 2rem;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  box-shadow: 0 4px 20px rgba(102, 126, 234, 0.3);
-  height: 48px;
+  padding: 0 var(--sp5);
+  background: var(--bg-3);
+  color: var(--fg);
+  border-bottom: 1px solid var(--line);
+  height: var(--topbar-h);
 }
 
 .deck-builder-header h2 {
@@ -609,8 +609,8 @@ onUnmounted(() => {
 
 .deck-list-panel {
   width: 280px;
-  background: white;
-  border-right: 1px solid #e9ecef;
+  background: var(--bg-2);
+  border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -622,13 +622,13 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 1rem 1.5rem;
-  border-bottom: 1px solid #e9ecef;
-  background: #f8f9fa;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-3);
 }
 
 .panel-header h3 {
   margin: 0;
-  color: #2c3e50;
+  color: var(--fg);
   font-size: 1.1rem;
 }
 
@@ -650,12 +650,12 @@ onUnmounted(() => {
 }
 
 .deck-item:hover {
-  background: #f8f9fa;
+  background: var(--bg-3);
 }
 
 .deck-item.active {
-  background: linear-gradient(135deg, #e3f2fd 0%, #e8f5e8 100%);
-  border-left: 3px solid #667eea;
+  background: linear-gradient(135deg, var(--blue-bg) 0%, var(--green-bg) 100%);
+  border-left: 3px solid var(--blue);
 }
 
 .deck-icon {
@@ -669,13 +669,13 @@ onUnmounted(() => {
 
 .deck-name {
   font-weight: 500;
-  color: #2c3e50;
+  color: var(--fg);
   margin-bottom: 0.25rem;
 }
 
 .deck-meta {
   font-size: 0.8rem;
-  color: #6c757d;
+  color: var(--fg-2);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -686,8 +686,8 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.25rem;
   font-size: 0.75rem;
-  color: #667eea;
-  background: rgba(102, 126, 234, 0.1);
+  color: var(--blue);
+  background: var(--blue-bg);
   padding: 0.125rem 0.375rem;
   border-radius: 4px;
   font-weight: 500;
@@ -698,7 +698,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: white;
+  background: var(--bg-2);
   margin: 1rem;
   border-radius: 12px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);

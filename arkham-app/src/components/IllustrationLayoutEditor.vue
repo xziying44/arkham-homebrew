@@ -1,746 +1,338 @@
 <template>
-    <n-card :title="t('cardEditor.illustrationLayout.title')" size="small" class="form-card illustration-editor-card">
-        <n-form label-placement="top" size="small">
-            <!-- 布局模式选择 -->
-            <n-form-item :label="t('cardEditor.illustrationLayout.layoutMode')">
-                <n-radio-group v-model:value="internalLayout.mode" @update:value="emitUpdate">
-                    <n-radio-button value="auto">{{ t('cardEditor.illustrationLayout.autoCenter') }}</n-radio-button>
-                    <n-radio-button value="custom">{{ t('cardEditor.illustrationLayout.custom') }}</n-radio-button>
-                </n-radio-group>
-            </n-form-item>
-
-            <!-- 自定义布局选项 -->
-            <div v-if="internalLayout.mode === 'custom'" class="custom-layout-container">
-
-                <!-- 内部比例设置 -->
-                <!-- <n-form-item label="显示比例">
-                    <n-slider v-model:value="internalScaleRatio" :min="0.1" :max="1" :step="0.05"
-                        style="flex-grow: 1; margin-right: 16px;" />
-                    <n-input-number :show-button="false" v-model:value="internalScaleRatio" :min="0.1" :max="1"
-                        :step="0.05" size="small" style="min-width: 80px;" />
-                </n-form-item> -->
-
-
-                <!-- 上方：可视化编辑器 -->
-                <div class="visual-editor-container" ref="editorContainerRef" @wheel="handleWheel">
-                    <!-- 缩放提示 (已更新为 Alt) -->
-                    <div class="zoom-hint">
-                        {{ t('cardEditor.illustrationLayout.zoomHint') }}
-                    </div>
-
-                    <div class="visual-editor">
-                        <div class="crosshair-x"></div>
-                        <div class="crosshair-y"></div>
-
-                        <div class="image-transform-wrapper" :style="imageTransformStyle"
-                            @mousedown.prevent="startDrag">
-                            <img :src="imageSrc" class="editor-image" draggable="false" ref="imageRef"
-                                @load="onImageLoad" />
-
-                            <div v-if="isImageLoaded" class="crop-box" :style="cropBoxStyle">
-                                <!-- ⚠️ 修改：使用动态计算的光标样式 -->
-                                <div class="handle top" :style="getHandleStyle('top')"
-                                    @mousedown.stop.prevent="startResize('top')"></div>
-                                <div class="handle bottom" :style="getHandleStyle('bottom')"
-                                    @mousedown.stop.prevent="startResize('bottom')"></div>
-                                <div class="handle left" :style="getHandleStyle('left')"
-                                    @mousedown.stop.prevent="startResize('left')"></div>
-                                <div class="handle right" :style="getHandleStyle('right')"
-                                    @mousedown.stop.prevent="startResize('right')"></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 下方：数值输入 -->
-                <div class="custom-inputs-container" :class="{ 'disabled': !isImageLoaded }">
-                    <!-- 第一行：偏移 和 裁剪 - 左右布局 -->
-                    <div class="inputs-row-split">
-                        <div class="split-column">
-                            <n-card size="small" :title="t('cardEditor.illustrationLayout.offset')">
-                                <div class="input-field-group">
-                                    <div class="input-field">
-                                        <span class="input-label">{{ t('cardEditor.illustrationLayout.xAxis') }}</span>
-                                        <n-input-number :show-button="false" v-model:value="internalLayout.offset.x"
-                                            :step="10" @update:value="emitUpdate" :disabled="!isImageLoaded"
-                                            style="flex-grow: 1;" />
-                                    </div>
-                                    <div class="input-field">
-                                        <span class="input-label">{{ t('cardEditor.illustrationLayout.yAxis') }}</span>
-                                        <n-input-number :show-button="false" v-model:value="internalLayout.offset.y"
-                                            :step="10" @update:value="emitUpdate" :disabled="!isImageLoaded"
-                                            style="flex-grow: 1;" />
-                                    </div>
-                                </div>
-                            </n-card>
-                        </div>
-
-                        <div class="split-column">
-                            <n-card size="small"
-                                :title="t('cardEditor.illustrationLayout.crop', { width: imageNaturalSize.width, height: imageNaturalSize.height })">
-                                <div class="crop-inputs">
-                                    <div class="input-field">
-                                        <span class="input-label">{{ t('cardEditor.illustrationLayout.top') }}</span>
-                                        <n-input-number :show-button="false" v-model:value="internalLayout.crop.top"
-                                            :min="0" :max="imageNaturalSize.height - internalLayout.crop.bottom - 1"
-                                            :step="1" @update:value="emitUpdate" :disabled="!isImageLoaded" />
-                                    </div>
-                                    <div class="input-field">
-                                        <span class="input-label">{{ t('cardEditor.illustrationLayout.bottom') }}</span>
-                                        <n-input-number :show-button="false" v-model:value="internalLayout.crop.bottom"
-                                            :min="0" :max="imageNaturalSize.height - internalLayout.crop.top - 1"
-                                            :step="1" @update:value="emitUpdate" :disabled="!isImageLoaded" />
-                                    </div>
-                                    <div class="input-field">
-                                        <span class="input-label">{{ t('cardEditor.illustrationLayout.left') }}</span>
-                                        <n-input-number :show-button="false" v-model:value="internalLayout.crop.left"
-                                            :min="0" :max="imageNaturalSize.width - internalLayout.crop.right - 1"
-                                            :step="1" @update:value="emitUpdate" :disabled="!isImageLoaded" />
-                                    </div>
-                                    <div class="input-field">
-                                        <span class="input-label">{{ t('cardEditor.illustrationLayout.right') }}</span>
-                                        <n-input-number :show-button="false" v-model:value="internalLayout.crop.right"
-                                            :min="0" :max="imageNaturalSize.width - internalLayout.crop.left - 1"
-                                            :step="1" @update:value="emitUpdate" :disabled="!isImageLoaded" />
-                                    </div>
-                                </div>
-                            </n-card>
-                        </div>
-                    </div>
-
-                    <!-- 第二行：缩放 - 独占一行 -->
-                    <div class="inputs-row-full">
-                        <n-card size="small" :title="t('cardEditor.illustrationLayout.scale')">
-                            <div class="input-field scale-field">
-                                <span class="input-label">{{ t('cardEditor.illustrationLayout.ratio') }}</span>
-                                <n-slider v-model:value="internalLayout.scale" :min="0.1" :max="5" :step="0.01"
-                                    @update:value="emitUpdate" :disabled="!isImageLoaded" style="flex-grow: 1;" />
-                                <n-input-number :show-button="false" v-model:value="internalLayout.scale" :min="0.1"
-                                    :max="5" :step="0.01" size="small" class="scale-input-number"
-                                    @update:value="emitUpdate" :disabled="!isImageLoaded" />
-                            </div>
-                        </n-card>
-                    </div>
-
-                    <!-- 第三行：旋转 - 独占一行 -->
-                    <div class="inputs-row-full">
-                        <n-card size="small" :title="t('cardEditor.illustrationLayout.rotation')">
-                            <div class="rotation-container">
-                                <div class="input-field">
-                                    <span class="input-label">{{ t('cardEditor.illustrationLayout.angle') }}</span>
-                                    <n-slider v-model:value="internalLayout.rotation" :min="-180" :max="180" :step="1"
-                                        @update:value="emitUpdate" :disabled="!isImageLoaded" style="flex-grow: 1;" />
-                                    <n-input-number :show-button="false" v-model:value="internalLayout.rotation"
-                                        :min="-180" :max="180" :step="1" size="small" @update:value="emitUpdate"
-                                        :disabled="!isImageLoaded" style="min-width: 80px;" />
-                                </div>
-                                <div class="rotation-preset-buttons">
-                                    <n-button-group size="small">
-                                        <n-button @click="internalLayout.rotation = 0; emitUpdate()"
-                                            :disabled="!isImageLoaded">0°</n-button>
-                                        <n-button @click="internalLayout.rotation = 90; emitUpdate()"
-                                            :disabled="!isImageLoaded">90°</n-button>
-                                        <n-button @click="internalLayout.rotation = 180; emitUpdate()"
-                                            :disabled="!isImageLoaded">180°</n-button>
-                                        <n-button @click="internalLayout.rotation = -90; emitUpdate()"
-                                            :disabled="!isImageLoaded">-90°</n-button>
-                                    </n-button-group>
-                                </div>
-                            </div>
-                        </n-card>
-                    </div>
-
-                    <!-- 第四行：镜像翻转 - 紧凑布局 -->
-                    <div class="inputs-row-full">
-                        <n-card size="small" :title="t('cardEditor.illustrationLayout.flip')">
-                            <div class="flip-controls-compact">
-                                <div class="flip-button-compact">
-                                    <span class="input-label-compact">{{ t('cardEditor.illustrationLayout.horizontal') }}</span>
-                                    <n-switch v-model:value="internalLayout.flip_horizontal" @update:value="emitUpdate"
-                                        :disabled="!isImageLoaded" size="small" />
-                                </div>
-                                <div class="flip-button-compact">
-                                    <span class="input-label-compact">{{ t('cardEditor.illustrationLayout.vertical') }}</span>
-                                    <n-switch v-model:value="internalLayout.flip_vertical" @update:value="emitUpdate"
-                                        :disabled="!isImageLoaded" size="small" />
-                                </div>
-                            </div>
-                        </n-card>
-                    </div>
-                </div>
-            </div>
-        </n-form>
-    </n-card>
+  <div class="art-editor">
+    <n-alert v-if="error" type="error">{{ error }}</n-alert>
+    <n-spin v-else-if="!regions" size="small" />
+    <template v-else>
+      <div class="art-bar">
+        <n-radio-group :value="cropMode ? 'crop' : 'move'" size="small" @update:value="cropMode = $event === 'crop'">
+          <n-radio-button value="move">{{ tr('构图','Position') }}</n-radio-button>
+          <n-radio-button value="crop">{{ tr('裁剪','Crop') }}</n-radio-button>
+        </n-radio-group>
+        <n-checkbox size="small" v-model:checked="grid">{{ tr('参考线','Grid') }}</n-checkbox>
+        <span class="spacer" />
+        <n-button size="small" quaternary :aria-label="large ? tr('缩小画布','Reduce canvas') : tr('放大画布','Enlarge canvas')"
+          :title="large ? tr('缩小画布','Reduce canvas') : tr('放大画布','Enlarge canvas')" @click="large=!large">
+          <template #icon><n-icon :component="large ? ContractOutline : ExpandOutline" /></template>
+        </n-button>
+        <n-button size="small" quaternary :disabled="!history.length" @click="undo">{{ tr('撤销','Undo') }}</n-button>
+        <n-button size="small" secondary @click="reset">{{ tr('自动居中','Auto center') }}</n-button>
+      </div>
+      <svg ref="stage" class="stage" :class="{large}" :viewBox="viewBox" tabindex="0" :aria-label="tr('插画构图','Illustration position')"
+        @pointerdown="start" @pointermove="drag" @pointerup="end" @pointercancel="cancel"
+        @lostpointercapture="cancel" @keydown="nudge" @wheel="wheel">
+        <g v-if="cropMode">
+          <image :href="src" :width="width" :height="height" />
+        </g>
+        <g v-else :transform="transform">
+          <svg :x="-cw/2" :y="-ch/2" :width="cw" :height="ch" :viewBox="[crop.left,crop.top,cw,ch].join(' ')" overflow="hidden">
+            <image :href="src" :width="width" :height="height" :filter="filter === 'grayscale' ? 'grayscale(1)' : undefined" />
+          </svg>
+        </g>
+        <path :d="shade" fill="#0a182bd0" fill-rule="evenodd" pointer-events="none" />
+        <g class="guides" pointer-events="none">
+          <rect :x="box.x" :y="box.y" :width="box.w" :height="box.h" class="bounds" />
+          <template v-if="grid">
+            <template v-for="n in [1,2]" :key="n">
+              <line :x1="box.x+box.w*n/3" :x2="box.x+box.w*n/3" :y1="box.y" :y2="box.y+box.h" />
+              <line :y1="box.y+box.h*n/3" :y2="box.y+box.h*n/3" :x1="box.x" :x2="box.x+box.w" />
+            </template>
+          </template>
+        </g>
+        <g v-if="cropMode">
+          <line v-for="handle in handles" :key="handle.key" v-bind="handle.coords"
+            :data-edge="handle.key" :style="{cursor:handle.cursor}" class="crop-hit" />
+          <circle v-for="handle in handles" :key="handle.key + '-dot'" :cx="handle.cx" :cy="handle.cy"
+            :r="Math.max(width,height)*.014" class="grip" pointer-events="none" />
+        </g>
+      </svg>
+      <div class="art-caption">
+        <span>{{ cropMode ? tr('拖动边缘裁剪原图','Drag edges to crop') : tr('拖动移图 · Alt + 滚轮缩放 · 方向键微调','Drag to move · Alt + wheel to zoom · Arrow keys to nudge') }}</span>
+        <span>{{ cropMode ? cw + ' × ' + ch : (value.mode === 'custom' ? tr('自定义','Custom') : tr('自动','Auto')) }}</span>
+      </div>
+      <template v-if="cropMode">
+        <div class="numbers crop-values">
+          <label v-for="key in edges" :key="key">
+            {{ t('cardEditor.illustrationLayout.'+key) }}
+            <n-input-number size="small" :show-button="false" :value="crop[key]" :min="0" :max="limit(key)" :precision="0"
+              @update:value="v => setCrop(key,v || 0)" />
+          </label>
+        </div>
+        <div class="art-bar">
+          <n-button size="small" @click="commit({...view,crop:emptyCrop()})">{{ tr('清除裁剪','Clear crop') }}</n-button>
+          <span class="spacer" />
+          <n-button size="small" type="primary" @click="cropMode=false">{{ tr('返回构图','Back to position') }}</n-button>
+        </div>
+      </template>
+      <template v-else>
+        <div class="art-bar">
+          <n-button-group size="small">
+            <n-button @click="resizeTo(true)">{{ tr('填满画幅','Fill') }}</n-button>
+            <n-button @click="resizeTo(false)">{{ tr('适应画幅','Fit') }}</n-button>
+            <n-button @click="change({offset:anchor})">{{ tr('居中','Center') }}</n-button>
+          </n-button-group>
+          <span class="spacer" />
+          <n-button-group size="small">
+            <n-button v-for="action in tools" :key="action.text" :aria-label="action.text" :title="action.text"
+              :type="action.active ? 'primary' : 'default'" @click="action.run">
+              <template #icon><n-icon :component="action.icon" /></template>
+            </n-button>
+          </n-button-group>
+        </div>
+        <div class="slider-row">
+          <span>{{ tr('缩放','Zoom') }}</span>
+          <n-slider :value="percent" :min="1" :max="maxPercent" :step="1" :tooltip="false" @update:value="zoom" />
+          <n-input-number size="small" :show-button="false" :value="percent" :min="1" :max="maxPercent" :precision="2" @update:value="zoom">
+            <template #suffix>%</template>
+          </n-input-number>
+        </div>
+        <div class="slider-row">
+          <span>{{ tr('旋转','Rotate') }}</span>
+          <n-slider :value="view.rotation" :min="-180" :max="180" :step="1" :tooltip="false" @update:value="rotate" />
+          <n-input-number size="small" :show-button="false" :value="view.rotation" :min="-180" :max="180" :precision="1" @update:value="rotate">
+            <template #suffix>°</template>
+          </n-input-number>
+        </div>
+        <div class="numbers">
+          <label v-for="axis in axes" :key="axis">
+            {{ axis === 'x' ? tr('水平偏移','X offset') : tr('垂直偏移','Y offset') }}
+            <n-input-number size="small" :value="view.offset[axis]" :precision="1"
+              @update:value="v => change({offset:{...view.offset,[axis]:v || 0}})" />
+          </label>
+        </div>
+      </template>
+    </template>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch, computed, onUnmounted } from 'vue';
-import { useI18n } from 'vue-i18n';
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { ContractOutline, ExpandOutline, ArrowUndoOutline, ArrowRedoOutline, SwapHorizontalOutline, SwapVerticalOutline } from '@vicons/ionicons5'
+import { httpClient } from '@/api/http-client'
 
-// 接口定义
-interface PictureLayout {
-    mode: 'auto' | 'custom';
-    offset: { x: number; y: number };
-    scale: number;
-    crop: { top: number; right: number; bottom: number; left: number }; // PIXELS
-    rotation: number; // 旋转角度（度数）
-    flip_horizontal: boolean; // 水平镜像翻转
-    flip_vertical: boolean; // 垂直镜像翻转
+const edges = ['left','top','right','bottom'] as const
+const axes = ['x','y'] as const
+type Edge = typeof edges[number]
+type Point = {x:number; y:number}
+type Layout = {
+  mode:'auto'|'custom'; offset:Point; scale:number; rotation:number; crop:Record<Edge,number>
+  flip_horizontal:boolean; flip_vertical:boolean
 }
-
-// 默认值
-const defaultLayout: PictureLayout = {
-    mode: 'auto',
-    offset: { x: 0, y: 0 },
-    scale: 1,
-    crop: { top: 0, right: 0, bottom: 0, left: 0 },
-    rotation: 0,
-    flip_horizontal: false,
-    flip_vertical: false,
-};
-
-const { t } = useI18n();
-const props = defineProps<{ imageSrc: string; layout?: Partial<PictureLayout>; card_type?: string }>();
-const emit = defineEmits<{ 'update:layout': [layout: PictureLayout]; }>();
-
-// 内部状态
-const internalLayout = reactive<PictureLayout>({ ...defaultLayout });
-const imageNaturalSize = ref({ width: 0, height: 0 });
-const editorContainerRef = ref<HTMLElement | null>(null);
-const imageRef = ref<HTMLImageElement | null>(null);
-const internalScaleRatio = ref(0.5); // 内部比例，默认0.3
-if (props.card_type === '调查员' || props.card_type === '场景卡-大画' || props.card_type === '密谋卡-大画') {
-    internalScaleRatio.value = 0.35
+type Area = [number,number,number,number]
+type Regions = {auto:Area; custom:Area; rotate:boolean}
+const props = defineProps<{
+  imageSrc:string; layout?:Partial<Layout>; cardType:string; specialType?:number; miniStyle?:string; isBack?:boolean; imageMode?:number; filter?:string
+}>()
+const emit = defineEmits<{'update:layout':[value:Layout]}>()
+const {t,locale} = useI18n()
+const tr = (zh:string,en:string) => locale.value === 'en' ? en : zh
+const emptyCrop = () => ({top:0,left:0,right:0,bottom:0})
+function normalize(raw?:Partial<Layout>): Layout {
+  return {
+    mode:raw?.mode || 'auto', scale:raw?.scale || 1, rotation:raw?.rotation || 0,
+    offset:{x:0,y:0,...raw?.offset}, crop:{...emptyCrop(),...raw?.crop},
+    flip_horizontal:!!raw?.flip_horizontal, flip_vertical:!!raw?.flip_vertical
+  }
 }
+const src = computed(() => props.imageSrc.startsWith('data:') ? props.imageSrc : 'data:image/png;base64,'+props.imageSrc)
+const width = ref(1), height = ref(1)
+const stage = ref<SVGSVGElement>()
+const large = ref(false)
+const grid = ref(true), cropMode = ref(false), error = ref('')
+const regions = ref<Regions>()
+const history = ref<Layout[]>([])
+const value = ref(normalize(props.layout))
+watch(() => props.layout, layout => { value.value = normalize(layout) }, {deep:true})
+watch([src, () => props.cardType, () => props.specialType, () => props.imageMode, () => props.miniStyle, () => props.isBack], async (_,__,onCleanup) => {
+  let stale = false
+  onCleanup(() => { stale = true })
+  regions.value = undefined
+  history.value = []
+  cropMode.value = false
+  error.value = ''
+  try {
+    const image = new Image()
+    image.src = src.value
+    await image.decode()
+    if (stale) return
+    width.value = image.naturalWidth
+    height.value = image.naturalHeight
+    const response = await httpClient.post<Regions>('/api/illustration-region',{
+      type:props.cardType, special_type:props.specialType, image_mode:props.imageMode,
+      mini_style:props.miniStyle, is_back:props.isBack,
+      width:width.value, height:height.value
+    })
+    if (!stale) regions.value = response.data.data!
+  } catch {
+    if (!stale) error.value = tr('无法加载插画，请检查原图与渲染服务。','Could not load the illustration or its frame.')
+  }
+}, {immediate:true})
 
-// 交互状态
-const isDragging = ref(false);
-const dragStart = { x: 0, y: 0 };
-const dragStartOffset = { x: 0, y: 0 };
-const isResizing = ref(false);
-const resizeHandle = ref('');
-const resizeStart = { x: 0, y: 0 };
-const resizeStartCrop = { top: 0, right: 0, bottom: 0, left: 0 };
+// 渲染器的偏移量以自定义区域中心为原点，调查员的自动构图区域与它不同。
+const anchor = computed(() => {
+  const [x,y,w,h] = regions.value!.auto
+  const [cx,cy,cw,ch] = regions.value!.custom
+  return {x:x+w/2-cx-cw/2, y:y+h/2-cy-ch/2}
+})
+const view = computed(() => {
+  if (value.value.mode === 'custom') return value.value
+  const { auto:[,,w,h], rotate } = regions.value!
+  const scale = rotate ? Math.max(w/height.value,h/width.value) : Math.max(w/width.value,h/height.value)
+  return {...normalize(),mode:'custom' as const, scale, rotation:rotate ? -90 : 0, offset:anchor.value}
+})
+const crop = computed(() => view.value.crop)
+const cw = computed(() => width.value-crop.value.left-crop.value.right)
+const ch = computed(() => height.value-crop.value.top-crop.value.bottom)
+const box = computed(() => {
+  if (cropMode.value) return {x:crop.value.left, y:crop.value.top, w:cw.value, h:ch.value}
+  const [,,w,h] = regions.value!.auto
+  return {x:-w/2,y:-h/2,w,h}
+})
+const viewBox = computed(() => {
+  const {x,y,w,h} = cropMode.value ? {x:0,y:0,w:width.value,h:height.value} : box.value
+  return [x-w*.07,y-h*.07,w*1.14,h*1.14].join(' ')
+})
+const shade = computed(() => {
+  const {x,y,w,h} = box.value
+  return 'M-100000 -100000h200000v200000h-200000Z M'+x+' '+y+'h'+w+'v'+h+'h-'+w+'Z'
+})
+const transform = computed(() => {
+  const {offset,rotation,scale,flip_horizontal,flip_vertical} = view.value
+  return 'translate('+(offset.x-anchor.value.x)+' '+(offset.y-anchor.value.y)+') rotate('+rotation+') scale('+
+    (flip_horizontal ? -scale : scale)+' '+(flip_vertical ? -scale : scale)+')'
+})
+const percent = computed(() => Math.round(view.value.scale*10000)/100)
+// 允许小图填满画幅，限制超大原图在后端缩放时生成的中间图尺寸。
+const maxPercent = computed(() => {
+  const [,,w,h] = regions.value!.auto
+  const cover = Math.ceil(100*Math.max(w/width.value,h/height.value))
+  return Math.max(1, Math.min(Math.max(500,cover), Math.floor(100*Math.sqrt(32e6/(width.value*height.value)))))
+})
+function commit(layout:Layout, before=value.value) {
+  if (JSON.stringify(layout) === JSON.stringify(before)) return
+  history.value = [...history.value.slice(-29), before]
+  value.value = layout
+  emit('update:layout', layout)
+}
+function change(patch:Partial<Layout>) { commit({...view.value,...patch}) }
+function undo() {
+  const layout = history.value.pop()
+  if (layout) { value.value=layout; emit('update:layout',layout) }
+}
+function reset() { commit(normalize()); cropMode.value=false }
+function zoom(n:number|null) {
+  if (n) change({scale:Math.min(maxPercent.value, Math.max(1,n))/100})
+}
+function rotate(n:number|null) {
+  const angle = n || 0
+  change({rotation:angle > 180 ? angle-360 : angle < -180 ? angle+360 : angle})
+}
+function resizeTo(fill:boolean) {
+  const {w,h} = box.value
+  const radians = view.value.rotation*Math.PI/180
+  const c = Math.abs(Math.cos(radians)), s = Math.abs(Math.sin(radians))
+  const factor = fill ? Math.max((w*c+h*s)/cw.value,(w*s+h*c)/ch.value)
+    : Math.min(w/(cw.value*c+ch.value*s), h/(cw.value*s+ch.value*c))
+  change({scale:Math.min(factor,maxPercent.value/100),offset:anchor.value})
+}
+const tools = computed(() => [
+  {text:tr('逆时针旋转 90°','Rotate left'),icon:ArrowUndoOutline,run:()=>rotate(view.value.rotation-90)},
+  {text:tr('顺时针旋转 90°','Rotate right'),icon:ArrowRedoOutline,run:()=>rotate(view.value.rotation+90)},
+  {text:tr('水平翻转','Flip horizontally'),icon:SwapHorizontalOutline,active:view.value.flip_horizontal,run:()=>change({flip_horizontal:!view.value.flip_horizontal})},
+  {text:tr('垂直翻转','Flip vertically'),icon:SwapVerticalOutline,active:view.value.flip_vertical,run:()=>change({flip_vertical:!view.value.flip_vertical})}
+])
+function wheel(e:WheelEvent) {
+  if (!e.altKey || cropMode.value) return
+  e.preventDefault()
+  zoom(percent.value*(e.deltaY>0 ? .95 : 1.05))
+}
+function nudge(e:KeyboardEvent) {
+  const step = e.shiftKey ? 10 : 1
+  const x = Number(e.key==='ArrowRight')-Number(e.key==='ArrowLeft')
+  const y = Number(e.key==='ArrowDown')-Number(e.key==='ArrowUp')
+  if (cropMode.value || !(x || y)) return
+  e.preventDefault()
+  change({offset:{x:view.value.offset.x+x*step,y:view.value.offset.y+y*step}})
+}
+function limit(edge:Edge, base=crop.value) {
+  return edge==='left' || edge==='right' ? width.value-base[edge==='left'?'right':'left']-1
+    : height.value-base[edge==='top'?'bottom':'top']-1
+}
+function setCrop(edge:Edge,n:number) {
+  change({crop:{...crop.value,[edge]:Math.min(limit(edge),Math.max(0,Math.round(n)))}})
+}
+const handles = computed(() => edges.map(key => {
+  const {x,y,w,h} = box.value
+  const vertical = key==='left' || key==='right'
+  const x1 = key==='right'? x+w : x, y1 = key==='bottom'? y+h : y
+  const x2 = vertical ? x1 : x+w, y2 = vertical ? y+h : y1
+  return {key,coords:{x1,y1,x2,y2},cx:(x1+x2)/2,cy:(y1+y2)/2,cursor:vertical?'ew-resize':'ns-resize'}
+}))
 
-// 计算属性
-const isImageLoaded = computed(() => imageNaturalSize.value.width > 0 && imageNaturalSize.value.height > 0);
-
-// 计算实际显示的缩放比例
-const actualDisplayScale = computed(() => internalLayout.scale * internalScaleRatio.value);
-
-// ⚠️ 新增：根据旋转角度计算光标方向
-const getCursorForHandle = (handle: string): string => {
-    // 归一化旋转角度到 [0, 360)
-    let angle = internalLayout.rotation % 360;
-    if (angle < 0) angle += 360;
-
-    // 考虑翻转的影响
-    const flipH = internalLayout.flip_horizontal;
-    const flipV = internalLayout.flip_vertical;
-
-    // 计算有效旋转角度（考虑翻转）
-    // 水平+垂直翻转 = 180度旋转
-    if (flipH && flipV) {
-        angle = (angle + 180) % 360;
-    }
-
-    // 根据手柄和旋转角度确定光标类型
-    const handleAngles = {
-        'top': 0,      // 向上
-        'right': 90,   // 向右
-        'bottom': 180, // 向下
-        'left': 270    // 向左
-    };
-
-    // 计算手柄的实际方向
-    let effectiveAngle = (handleAngles[handle] + angle) % 360;
-
-    // 单独考虑翻转的影响
-    if (flipH && !flipV) {
-        // 水平翻转：left ↔ right
-        if (handle === 'left' || handle === 'right') {
-            effectiveAngle = (effectiveAngle + 180) % 360;
-        }
-    } else if (!flipH && flipV) {
-        // 垂直翻转：top ↔ bottom
-        if (handle === 'top' || handle === 'bottom') {
-            effectiveAngle = (effectiveAngle + 180) % 360;
-        }
-    }
-
-    // 根据有效角度返回对应的光标
-    // 将角度映射到8个方向
-    const cursors = [
-        'ns-resize',    // 0°   - 向上/下
-        'nesw-resize',  // 45°  - 东北/西南
-        'ew-resize',    // 90°  - 向左/右
-        'nwse-resize',  // 135° - 西北/东南
-        'ns-resize',    // 180° - 向上/下
-        'nesw-resize',  // 225° - 东北/西南
-        'ew-resize',    // 270° - 向左/右
-        'nwse-resize',  // 315° - 西北/东南
-    ];
-
-    // 将角度映射到最近的45度倍数
-    const index = Math.round(effectiveAngle / 45) % 8;
-    return cursors[index];
-};
-// ⚠️ 修改：合并原有的handleStyle计算和新的光标计算
-const getHandleStyle = (handle: string) => {
-    const inverseScale = 1 / actualDisplayScale.value;
-    return {
-        transform: `scale(${inverseScale})`,
-        transformOrigin: 'center',
-        cursor: getCursorForHandle(handle) // 动态光标
-    };
-};
-
-// 修复imageTransformStyle计算
-const imageTransformStyle = computed(() => {
-    const visualOffsetX = internalLayout.offset.x * internalScaleRatio.value;
-    const visualOffsetY = internalLayout.offset.y * internalScaleRatio.value;
-    let transforms = [];
-    // ⚠️ 关键修改：调整顺序，让offset最后应用（写在最前面）
-    // CSS transform从右到左执行，所以要反向写
-
-    // 5. 偏移（最后执行，对应后端最后的offset）
-    transforms.push(`translate(${visualOffsetX}px, ${visualOffsetY}px)`);
-
-    // 4. 旋转
-    if (internalLayout.rotation !== 0) {
-        transforms.push(`rotate(${internalLayout.rotation}deg)`);
-    }
-
-    // 3. 镜像翻转
-    if (internalLayout.flip_vertical) {
-        transforms.push('scaleY(-1)');
-    }
-    if (internalLayout.flip_horizontal) {
-        transforms.push('scaleX(-1)');
-    }
-
-    // 1. 基础缩放（最先执行，对应后端的scale）
-    transforms.push(`scale(${actualDisplayScale.value})`);
-    return {
-        transform: transforms.join(' '),
-        cursor: isDragging.value ? 'grabbing' : 'grab',
-    };
-});
-
-const cropBoxStyle = computed(() => ({
-    top: `${internalLayout.crop.top}px`,
-    right: `${internalLayout.crop.right}px`,
-    bottom: `${internalLayout.crop.bottom}px`,
-    left: `${internalLayout.crop.left}px`,
-}));
-
-// 监听与更新
-watch(() => props.layout, (newLayout) => {
-    const mergedLayout = {
-        ...defaultLayout,
-        ...newLayout,
-        offset: { ...defaultLayout.offset, ...newLayout?.offset },
-        crop: { ...defaultLayout.crop, ...newLayout?.crop },
-        rotation: newLayout?.rotation ?? 0,
-        flip_horizontal: newLayout?.flip_horizontal ?? false,
-        flip_vertical: newLayout?.flip_vertical ?? false
-    };
-    Object.assign(internalLayout, mergedLayout);
-}, { immediate: true, deep: true });
-
-const onImageLoad = (event: Event) => {
-    const img = event.target as HTMLImageElement;
-    imageNaturalSize.value = { width: img.naturalWidth, height: img.naturalHeight };
-};
-
-watch(() => props.imageSrc, () => { imageNaturalSize.value = { width: 0, height: 0 }; });
-
-const emitUpdate = () => {
-    if (!isImageLoaded.value) return;
-    const { width, height } = imageNaturalSize.value;
-    ['top', 'bottom', 'left', 'right'].forEach((key) => {
-        internalLayout.crop[key] = Math.max(0, Math.round(internalLayout.crop[key]));
-    });
-    if (internalLayout.crop.top + internalLayout.crop.bottom >= height) { const total = internalLayout.crop.top + internalLayout.crop.bottom; internalLayout.crop.top = (internalLayout.crop.top / total) * (height - 1); internalLayout.crop.bottom = (internalLayout.crop.bottom / total) * (height - 1); }
-    if (internalLayout.crop.left + internalLayout.crop.right >= width) { const total = internalLayout.crop.left + internalLayout.crop.right; internalLayout.crop.left = (internalLayout.crop.left / total) * (width - 1); internalLayout.crop.right = (internalLayout.crop.right / total) * (width - 1); }
-    emit('update:layout', JSON.parse(JSON.stringify(internalLayout)));
-};
-
-// 缩放处理：基于用户感知的比例
-const handleWheel = (e: WheelEvent) => {
-    if (!e.altKey) {
-        return; // 未按 Alt，正常滚动页面
-    }
-    e.preventDefault(); // 按了 Alt，阻止页面滚动和浏览器默认行为
-    const delta = e.deltaY > 0 ? -0.05 : 0.05;
-    internalLayout.scale = parseFloat(Math.max(0.1, Math.min(5, internalLayout.scale + delta)).toFixed(2));
-    emitUpdate();
-};
-
-// 拖拽处理：偏移量直接对应后端的offset值
-const startDrag = (e: MouseEvent) => {
-    isDragging.value = true;
-    dragStart.x = e.clientX;
-    dragStart.y = e.clientY;
-    dragStartOffset.x = internalLayout.offset.x;
-    dragStartOffset.y = internalLayout.offset.y;
-    window.addEventListener('mousemove', onDrag);
-    window.addEventListener('mouseup', stopDrag);
-};
-
-const onDrag = (e: MouseEvent) => {
-    if (!isDragging.value) return;
-
-    // 计算鼠标移动的像素距离
-    const dx = e.clientX - dragStart.x;
-    const dy = e.clientY - dragStart.y;
-    // ⚠️ 关键修改：直接映射到画布坐标系，不需要考虑旋转和翻转
-    // 因为offset现在是在旋转和翻转之后应用的
-    internalLayout.offset.x = dragStartOffset.x + dx / internalScaleRatio.value;
-    internalLayout.offset.y = dragStartOffset.y + dy / internalScaleRatio.value;
-};
-
-const stopDrag = () => {
-    if (!isDragging.value) return;
-    isDragging.value = false;
-    window.removeEventListener('mousemove', onDrag);
-    window.removeEventListener('mouseup', stopDrag);
-    emitUpdate();
-};
-
-// 调整大小处理：基于实际显示比例
-const startResize = (handle: string) => {
-    isResizing.value = true;
-    resizeHandle.value = handle;
-    resizeStart.x = event.clientX;
-    resizeStart.y = event.clientY;
-    Object.assign(resizeStartCrop, internalLayout.crop);
-    window.addEventListener('mousemove', onResize);
-    window.addEventListener('mouseup', stopResize);
-};
-
-const onResize = (e: MouseEvent) => {
-    if (!isResizing.value) return;
-
-    // 1. 计算鼠标在屏幕上的移动距离（考虑缩放）
-    let dx = (e.clientX - resizeStart.x) / actualDisplayScale.value;
-    let dy = (e.clientY - resizeStart.y) / actualDisplayScale.value;
-
-    // 2. 应用旋转的逆变换
-    // 将屏幕坐标系的移动转换到图片原始坐标系
-    if (internalLayout.rotation !== 0) {
-        const rotationRad = (-internalLayout.rotation * Math.PI) / 180; // 负角度做逆变换
-        const cos = Math.cos(rotationRad);
-        const sin = Math.sin(rotationRad);
-
-        const originalDx = dx;
-        const originalDy = dy;
-
-        dx = originalDx * cos - originalDy * sin;
-        dy = originalDx * sin + originalDy * cos;
-    }
-
-    // 3. 应用翻转的影响
-    if (internalLayout.flip_horizontal) {
-        dx = -dx;
-    }
-    if (internalLayout.flip_vertical) {
-        dy = -dy;
-    }
-
-    // 4. 应用裁剪调整
-    const currentCrop = { ...resizeStartCrop };
-    const { width, height } = imageNaturalSize.value;
-    switch (resizeHandle.value) {
-        case 'top':
-            currentCrop.top += dy;
-            break;
-        case 'bottom':
-            currentCrop.bottom -= dy;
-            break;
-        case 'left':
-            currentCrop.left += dx;
-            break;
-        case 'right':
-            currentCrop.right -= dx;
-            break;
-    }
-    // 5. 边界限制
-    currentCrop.top = Math.max(0, Math.min(currentCrop.top, height - currentCrop.bottom - 1));
-    currentCrop.bottom = Math.max(0, Math.min(currentCrop.bottom, height - currentCrop.top - 1));
-    currentCrop.left = Math.max(0, Math.min(currentCrop.left, width - currentCrop.right - 1));
-    currentCrop.right = Math.max(0, Math.min(currentCrop.right, width - currentCrop.left - 1));
-
-    Object.assign(internalLayout.crop, currentCrop);
-};
-
-const stopResize = () => {
-    if (!isResizing.value) return;
-    isResizing.value = false;
-    window.removeEventListener('mousemove', onResize);
-    window.removeEventListener('mouseup', stopResize);
-    emitUpdate();
-};
-
-onUnmounted(() => { stopDrag(); stopResize(); });
+// 使用 SVG 坐标系，窗口变化、横竖卡及触摸屏共用同一套拖动计算。
+let gesture: {id:number;point:DOMPoint;before:Layout;start:Layout;edge?:Edge}|undefined
+function point(e:PointerEvent) {
+  return new DOMPoint(e.clientX,e.clientY).matrixTransform(stage.value!.getScreenCTM()!.inverse())
+}
+function start(e:PointerEvent) {
+  if (e.button!==0 || gesture) return
+  const edge = (e.target as SVGElement).dataset.edge as Edge|undefined
+  if (cropMode.value && !edge) return
+  stage.value!.focus({preventScroll:true})
+  stage.value!.setPointerCapture(e.pointerId)
+  gesture={id:e.pointerId, point:point(e),before:value.value,start:view.value,edge}
+}
+function drag(e:PointerEvent) {
+  if (!gesture || e.pointerId!==gesture.id) return
+  const {start,edge,point:origin} = gesture
+  const p = point(e)
+  const dx=Math.round(p.x-origin.x), dy=Math.round(p.y-origin.y)
+  if (edge) {
+    const diff = {top:dy,left:dx,right:-dx,bottom:-dy}[edge]
+    const n = Math.max(0,Math.min(limit(edge,start.crop),start.crop[edge]+diff))
+    value.value={...start,crop:{...start.crop,[edge]:n}}
+  } else {
+    value.value={...start,offset:{x:start.offset.x+dx,y:start.offset.y+dy}}
+  }
+}
+function end(e:PointerEvent) {
+  if (gesture?.id!==e.pointerId) return
+  const before=gesture.before
+  gesture=undefined
+  commit(value.value,before)
+}
+function cancel() {
+  if (gesture) value.value=gesture.before
+  gesture=undefined
+}
 </script>
 
 <style scoped>
-.illustration-editor-card {
-    background: linear-gradient(135deg, rgba(102, 126, 234, 0.05), rgba(118, 75, 162, 0.05));
-    border: 1px solid rgba(102, 126, 234, 0.2);
+.art-editor { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); container-type:inline-size; font-size:13px; }
+.art-bar,.art-caption { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.spacer { flex:1; }
+.art-caption { justify-content:space-between; color:var(--fg-3); font-size:12px; }
+.stage { display:block; width:100%; height:clamp(210px,32vh,385px); border-radius:8px; background:#112339; cursor:grab; touch-action:none; user-select:none; outline-offset:2px; }
+.stage.large { height:clamp(330px,60vh,760px); }
+.stage:active { cursor:grabbing; }
+.stage:focus-visible { outline:2px solid var(--blue); }
+.guides line,.bounds,.crop-hit { vector-effect:non-scaling-stroke; }
+.guides line { stroke:#ffffff96; stroke-dasharray:5 4; }
+.bounds { stroke:#e2eeff; fill:none; stroke-width:1.5; }
+.grip { fill:white; stroke:#2067db; stroke-width:2; vector-effect:non-scaling-stroke; }
+.crop-hit { stroke:transparent; stroke-width:24; }
+.slider-row { display:grid; grid-template-columns:46px minmax(0,1fr) 90px; align-items:center; gap:12px; }
+.numbers { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.numbers label { display:flex; align-items:center; gap:10px; white-space:nowrap; }
+.numbers :deep(.n-input-number) { min-width:0; flex:1; }
+.crop-values { grid-template-columns:repeat(4,minmax(0,1fr)); }
+@container (max-width:510px) {
+  .crop-values { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .numbers label { display:grid; gap:4px; }
+  .art-bar { gap:4px; }
 }
-
-.custom-layout-container {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-    margin-top: 16px;
-}
-
-.visual-editor-container {
-    position: relative;
-    background-color: #f0f2f5;
-    border-radius: 8px;
-    height: 300px;
-    overflow: hidden;
-    border: 1px solid #e0e0e0;
-}
-
-.visual-editor {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-/* 更明显的十字线 */
-.crosshair-x,
-.crosshair-y {
-    position: absolute;
-    background-color: rgba(50, 50, 50, 0.8);
-    z-index: 1;
-    pointer-events: none;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.6);
-}
-
-.crosshair-x {
-    width: 100%;
-    height: 2px;
-    top: 50%;
-    transform: translateY(-50%);
-}
-
-.crosshair-y {
-    width: 2px;
-    height: 100%;
-    left: 50%;
-    transform: translateX(-50%);
-}
-
-.image-transform-wrapper {
-    position: relative;
-    display: inline-block;
-    will-change: transform;
-    transform-origin: center center;
-    z-index: 2;
-}
-
-.editor-image {
-    display: block;
-    max-width: none;
-    max-height: none;
-    user-select: none;
-    pointer-events: none;
-}
-
-.crop-box {
-    position: absolute;
-    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
-    border: 1px dashed rgba(255, 255, 255, 0.8);
-    z-index: 3;
-    pointer-events: none;
-}
-
-/* 固定12px大小的裁剪手柄样式 */
-.handle {
-    position: absolute;
-    background-color: #ffffff;
-    border: 2px solid #2080f0;
-    border-radius: 4px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-    z-index: 4;
-    pointer-events: all;
-    transition: all 0.2s ease;
-}
-
-.handle:hover {
-    background-color: #2080f0;
-    border-color: #ffffff;
-    box-shadow: 0 4px 12px rgba(32, 128, 240, 0.5);
-}
-
-.handle.top,
-.handle.bottom {
-    height: 8px;
-    width: 24px;
-    left: 50%;
-    transform-origin: center;
-}
-
-.handle.left,
-.handle.right {
-    width: 8px;
-    height: 24px;
-    top: 50%;
-    transform-origin: center;
-}
-
-.handle.top {
-    top: -4px;
-}
-
-.handle.bottom {
-    bottom: -4px;
-}
-
-.handle.left {
-    left: -4px;
-}
-
-.handle.right {
-    right: -4px;
-}
-
-/* 手动居中，避免与内联的scale变换冲突 */
-.handle.top,
-.handle.bottom {
-    margin-left: -12px;
-}
-
-.handle.left,
-.handle.right {
-    margin-top: -12px;
-}
-
-.custom-inputs-container.disabled {
-    opacity: 0.5;
-    pointer-events: none;
-}
-
-.zoom-hint {
-    position: absolute;
-    bottom: 8px;
-    right: 8px;
-    background-color: rgba(0, 0, 0, 0.6);
-    color: white;
-    padding: 4px 8px;
-    border-radius: 4px;
-    font-size: 12px;
-    z-index: 10;
-    pointer-events: none;
-    opacity: 0.8;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.custom-inputs-container {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    transition: opacity 0.3s;
-}
-
-.inputs-row-split {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-}
-
-.inputs-row-full {
-    display: flex;
-}
-
-.inputs-row-full .n-card {
-    width: 100%;
-}
-
-.input-field-group {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.input-field {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.input-label {
-    font-size: 13px;
-    color: #555;
-    flex-shrink: 0;
-    width: 30px;
-    text-align: right;
-}
-
-.crop-inputs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px 12px;
-}
-
-.scale-input-number {
-    min-width: 90px !important;
-    flex-shrink: 0;
-    margin-left: 16px;
-}
-
-.scale-field {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-@media (max-width: 640px) {
-    .inputs-row-split {
-        grid-template-columns: 1fr;
-    }
-}
-
-/* 旋转和镜像翻转控件样式 */
-.rotation-container {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
-
-.rotation-preset-buttons {
-    display: flex;
-    justify-content: center;
-}
-
-.flip-controls-compact {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 40px;
-    padding: 8px 0;
-}
-
-.flip-button-compact {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.input-label-compact {
-    font-size: 13px;
-    color: #555;
-    font-weight: 500;
-    min-width: 40px;
+@container (max-width:380px) {
+  .spacer { display:none; }
+  .slider-row { grid-template-columns:44px minmax(0,1fr) 76px; gap:8px; }
 }
 </style>
