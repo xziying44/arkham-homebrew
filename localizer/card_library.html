@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阿卡姆 · 简中卡图库</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#172f44;font:15px/1.6 system-ui,sans-serif}
+main,header>div{width:min(94%,1440px);margin:auto}header{background:#112d42;color:white;border-top:4px solid #c9a96a;padding:22px 0}
+h1{font-size:24px;margin:0}nav,header>div,form,aside{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header>div,aside{justify-content:space-between}nav a{color:#d8e7f7}a{text-decoration:none;color:#185697}a:hover{text-decoration:underline}
+form{padding:18px 0 12px}input,select,button{font:inherit;color:inherit;padding:7px 12px;border:1px solid #c3cfda;border-radius:6px;background:white;max-width:100%}
+input{flex:2;min-width:min(230px,100%)}select{flex:1;min-width:min(175px,100%)}button{cursor:pointer}button:hover{border-color:#185697}
+aside{color:#506774;margin-bottom:18px;font-size:14px}output{font-weight:600;color:#163f65}
+section{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr));gap:16px}
+article{background:white;border:1px solid #d8e1e9;border-radius:9px;padding:10px;display:flex;flex-direction:column;gap:6px}
+img{display:block;width:100%;height:auto;border-radius:5px}small{color:#526a7c}footer{display:flex;justify-content:space-between;align-items:center;margin-top:auto;gap:8px}
+footer a{font-size:13px;white-space:nowrap}#more{display:block;margin:24px auto 40px}#more[hidden]{display:none}
+@media(max-width:550px){section{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}footer{flex-wrap:wrap}article{padding:6px}nav{font-size:13px}}
+</style>
+<header><div><h1>阿卡姆 · 简中卡图库</h1><nav><a href="卡图/">卡图目录</a><a href="工作区/">编辑工作区</a><a href="参考资料/">参考资料</a><a href="卡图清单.csv" download>下载清单</a></nav></div></header>
+<main>
+<form autocomplete="off">
+<input type="search" aria-label="搜索卡牌" placeholder="输入卡号、卡名、扩展包或遭遇组" id="q">
+<select aria-label="版本" id="pack"></select><select aria-label="分组" id="group"></select><button type="reset">重置</button>
+</form>
+<aside><output id="count"></output><span>点击卡图查看原图。水印版与基础版共用编辑源文件。</span></aside>
+<section id="grid"></section><button id="more">显示更多</button>
+</main>
+<script>
+const data=/*CARD_DATA*/;
+const get=id=>document.getElementById(id);
+const [q,pack,group,grid,more]=['q','pack','group','grid','more'].map(get);
+const category=r=>r[0].split('/')[0], subgroup=r=>r[0].split('/').slice(1).join(' / ');
+let matches=[],shown=0;
+function options(el,label,values){
+ el.replaceChildren(new Option(label,''));
+ for(const v of new Set(values.filter(Boolean)))el.add(new Option(v.replace(/^\d+-/,''),v));
+}
+function render(){
+ const end=Math.min(matches.length,shown+48);
+ for(const [path,key,name,image,source] of matches.slice(shown,end)){
+  const a=document.createElement('article');
+  a.innerHTML='<a target="_blank" rel="noopener"><img loading="lazy"></a><small></small><footer><b></b><a download>源文件</a></footer>';
+  a.querySelector('a').href=image;
+  const img=a.querySelector('img');img.alt=key+' '+name;img.src=image;
+  a.querySelector('small').textContent=path.replace(/^\d+-/,'').replaceAll('/',' · ');
+  a.querySelector('b').textContent=img.alt;
+  a.querySelector('footer a').href=source;
+  grid.append(a);
+ }
+ shown=end;more.hidden=end>=matches.length;
+ get('count').textContent=matches.length?'已显示 '+shown+' / '+matches.length+' 个卡面':'未找到匹配的卡图';
+}
+function search(){
+ const words=q.value.toLowerCase().trim().split(/\s+/);
+ matches=data.filter(r=>(!pack.value||category(r)===pack.value)&&(!group.value||subgroup(r)===group.value)&&words.every(w=>r.slice(0,3).join(' ').toLowerCase().includes(w)));
+ shown=0;grid.replaceChildren();render();
+}
+function selectPack(){
+ options(group,'全部分组',data.filter(r=>!pack.value||category(r)===pack.value).map(subgroup));
+ group.disabled=group.length===1;search();
+}
+options(pack,'全部版本',data.map(category));selectPack();
+pack.onchange=selectPack;group.onchange=q.oninput=search;more.onclick=render;
+document.querySelector('form').onsubmit=e=>e.preventDefault();
+document.querySelector('form').onreset=()=>setTimeout(selectPack,0);
+</script></html>

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>幻梦境之力 · 简中试译校对</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101d2b;color:#f6f1df;font:15px/1.7 system-ui,sans-serif}
+header,main{max-width:1290px;margin:auto;padding:20px 4% 0}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p,figure{margin:0}h1{font:600 28px/1.35 serif;letter-spacing:2px}
+small,figcaption{color:#c3cfdc}a{color:#f3d399;text-underline-offset:4px}nav{display:flex;gap:14px;flex-wrap:wrap}
+main{display:grid;grid-template-columns:225px minmax(0,1fr);gap:26px;padding-bottom:30px}
+input,select,button{font:inherit;color:inherit;border:1px solid #3e556b;background:#192d40;padding:6px 10px;border-radius:6px;max-width:100%}
+select,input{width:100%;margin-bottom:10px}button{cursor:pointer}button:hover{background:#36516c}
+aside{max-height:83vh;overflow:auto}aside button{text-align:left;display:block;width:100%;border:0;background:none;margin-bottom:4px}
+aside button[aria-current=true]{background:#284766;color:#ffdc99}
+span{font:13px monospace;letter-spacing:.3px;margin-right:8px;color:#a9c7de}
+article{min-width:0}section{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px}
+h2{font-size:19px}figure{min-width:0;text-align:center}img{display:block;width:100%;height:min(60vh,590px);object-fit:contain;margin:6px auto 10px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+details{border-top:1px solid #415466;margin-top:10px;padding:12px 0}summary{cursor:pointer;color:#edd19f}
+p{white-space:pre-wrap;overflow-wrap:anywhere;color:#dbe6f0}
+#mobile{display:none}
+@media(max-width:800px){main{display:block}aside{display:none}#mobile{display:block}img{height:auto}section{flex-wrap:wrap}.pair{gap:8px}header{padding-top:10px}h1{font-size:23px}details .pair{display:block}p{margin-top:1em}}
+</style>
+<header><div><h1>幻梦境之力</h1><small>Power of the Dreamlands　·　简中试译　·　<span id="total"></span></small></div>
+<nav><a href="中英校对.csv">中英校对表</a><a href="agent.md">翻译范本</a><a href="https://arkham.build/browse/pack/potd">原始卡表 ↗</a></nav></header>
+<main><div><input type="search" id="search" placeholder="卡号、中英文卡名" aria-label="查找卡牌">
+<select id="filter" aria-label="职阶"><option value="">全部职阶</option></select>
+<select id="mobile" aria-label="选择卡牌"></select><aside></aside></div>
+<article><section><div><h2></h2><small id="name"></small></div><nav><button id="prev">上一张</button><button id="next">下一张</button></nav></section>
+<div class="pair"><figure><figcaption>英文预览</figcaption><a target="_blank"><img alt="英文预览"></a></figure>
+<figure><figcaption>简中试译</figcaption><a target="_blank"><img alt="简中试译"></a></figure></div>
+<section><small id="meta"></small><nav><a id="art" target="_blank">查看插画</a><a id="file" download>保存 .card</a></nav></section>
+<details open><summary>中英规则对照</summary><div class="pair"><p></p><p></p></div></details>
+<small>点按卡图可查看原尺寸。导入制卡器时请保留整个工作区的目录结构。卡名与新机制为暂译，页脚图标按预览轮廓绘制。</small>
+</article></main>
+<script>
+const cards=/*CARDS*/;
+const $=s=>document.querySelector(s), labels={guardian:'守卫者',seeker:'探求者',rogue:'流浪者',mystic:'潜修者',survivor:'求生者',neutral:'中立'};
+let subset=[],index=0;
+for(const [v,t] of Object.entries(labels))$('#filter').add(new Option(t,v));
+$('#total').textContent=cards.length+' 张公开预览';
+function show(n){
+ $('article').hidden=!subset.length;
+ if(!subset.length)return;
+ index=(n+subset.length)%subset.length;
+ const c=subset[index];
+ $('#mobile').selectedIndex=index;
+ document.querySelectorAll('aside button').forEach((b,i)=>b.setAttribute('aria-current',i===index));
+ $('h2').textContent=c.code+'　'+c.name;
+ $('#name').textContent=c.title;
+ $('#meta').textContent=[labels[c.faction],c.kind,c.level+' 级',c.cost===-5?'梦境费用':c.cost==null?'无费用':'费用 '+c.cost,'×'+c.copies].join(' · ');
+ document.querySelectorAll('img').forEach((img,i)=>img.parentNode.href=img.src=i?'卡面/'+c.code+'.png':'英文参考/'+c.source);
+ $('#art').href='插画/'+c.code+'.png';
+ $('#file').href=c.file;
+ document.querySelectorAll('p').forEach((p,i)=>p.textContent=i?c.text:c.original);
+}
+function filter(){
+ const q=$('#search').value.toLowerCase().trim(),f=$('#filter').value;
+ subset=cards.filter(c=>(!f||f===c.faction)&&(c.code+c.title+c.name).toLowerCase().includes(q));
+ $('aside').textContent=subset.length?'':'没有匹配的卡牌';
+ $('#mobile').replaceChildren();
+ subset.forEach((c,i)=>{
+  const b=document.createElement('button'),s=document.createElement('span');
+  s.textContent=c.code;b.append(s,c.name);b.onclick=()=>show(i);$('aside').append(b);
+  $('#mobile').add(new Option(c.code+'　'+c.name,i));
+ });
+ if(!subset.length)$('#mobile').add(new Option('没有匹配的卡牌'));
+ show(0);
+}
+$('#filter').onchange=$('#search').oninput=filter;
+$('#mobile').onchange=e=>show(e.target.selectedIndex);
+$('#next').onclick=()=>show(index+1);
+$('#prev').onclick=()=>show(index-1);
+filter();
+</script>
+</html>
