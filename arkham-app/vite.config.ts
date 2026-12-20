@@ -8,6 +8,11 @@ import { NaiveUiResolver } from 'unplugin-vue-components/resolvers'
 
 // https://vitejs.dev/config/
 export default defineConfig({
+  build: {
+    outDir: resolve(__dirname, '../static'),
+    // The output is outside the Vite root. Remove old hashed bundles on rebuild.
+    emptyOutDir: true
+  },
   plugins: [
     vue(),
     // 按需引入配置

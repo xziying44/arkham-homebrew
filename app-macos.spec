@@ -2,6 +2,11 @@
 import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
+sys.path.insert(0, SPECPATH)
+from build_frontend import prepare_frontend
+
+prepare_frontend()
+
 block_cipher = None
 
 # 收集所有子模块

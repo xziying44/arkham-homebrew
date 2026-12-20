@@ -9,13 +9,22 @@ on:
       - "v*"          # 当你打 tag 的时候也会触发
 
 jobs:
+  build-frontend:
+    uses: ./.github/workflows/build-frontend.yml
+
   build-macos:
+    needs: build-frontend
     runs-on: macos-latest
 
     steps:
       - name: Checkout code
         # 使用最新的 v4 版本
         uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-static
+          path: static
 
       - name: Set up Python
         uses: actions/setup-python@v4
@@ -30,8 +39,9 @@ jobs:
           pip install py2app dmgbuild
           pip install -r requirements-macos.txt
 
-
       - name: Build .app
+        env:
+          ARKHAM_PREBUILT_FRONTEND: '1'
         run: |
           python setup.py py2app
 

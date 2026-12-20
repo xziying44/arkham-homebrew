@@ -1,0 +1,25 @@
+name: Build frontend
+
+on:
+  workflow_call:
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: arkham-app/package-lock.json
+
+      - name: Install locked dependencies and build the UI
+        run: python3 build_frontend.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-static
+          path: static/
+          if-no-files-found: error
+          retention-days: 7
