@@ -1,7 +1,11 @@
 # setup.py - 完整版本
 from setuptools import setup
 import os
-from pathlib import Path
+import sys
+
+if 'py2app' in sys.argv:
+    from build_frontend import prepare_frontend
+    prepare_frontend()
 
 APP = ['macapp.py']
 DATA_FILES = []
@@ -121,8 +125,8 @@ OPTIONS = {
     'plist': {
         'CFBundleName': 'Arkham Card Maker',
         'CFBundleDisplayName': 'Arkham Card Maker',
-        'CFBundleVersion': '3.5.3',
-        'CFBundleShortVersionString': '3.5.3',
+        'CFBundleVersion': '3.5.4',
+        'CFBundleShortVersionString': '3.5.4',
         'CFBundleIdentifier': 'cn.xziying.arkhamcardmaker',
         'NSPrincipalClass': 'NSApplication',
         'NSHighResolutionCapable': True,

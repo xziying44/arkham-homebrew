@@ -106,6 +106,23 @@ Arkham Card Maker/
 
 ---
 
+## 从源码构建
+
+安装包已经包含前端。开发者请安装 Node.js 24（含 npm）和对应平台的 Python 依赖。在仓库根目录运行以下命令，即可生成 Flask 使用的页面。
+
+```sh
+python build_frontend.py
+python server.py
+```
+
+前端源码在 `arkham-app/`。构建脚本按锁文件安装依赖并运行 `npm run build`，每次都会清空并重新生成 `static/`。请勿在该目录存放源文件。
+
+- 本地使用 PyInstaller 的 `app.spec`、`app-macos.spec`、`app-linux.spec` 或 `python setup.py py2app` 打包时，脚本会自动构建前端。
+- GitHub Actions 在每次工作流中构建一次前端，各平台下载并校验同一份产物。
+- Android 打包请运行 `./build-android.sh debug` 或 `./build-android.sh release`，脚本会先构建页面，再调用 Buildozer。
+
+---
+
 ## 🚀 快速入门
 
 ### 第一步：选择工作区

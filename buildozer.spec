@@ -4,7 +4,7 @@ title = 阿卡姆印牌姬
 package.name = arkhamcardmaker
 package.domain = cn.xziying
 
-# 源代码
+# 用 ./build-android.sh debug 或 ./build-android.sh release 在收集文件前生成 static/
 source.dir = .
 source.include_exts = py,png,jpg,jpeg,kv,atlas,json,txt,ttf,otf,woff,woff2,ico,icns,html,css,js
 # 2. 包含所有的资源和自定义Python模块目录
@@ -12,8 +12,8 @@ source.include_dirs = ., assets, fonts, images, cardback, templates, static, pro
 
 # 排除文件
 source.exclude_exts = spec,md
-source.exclude_dirs = tests,venv,venv-android,__pycache__,.git,.github,build,dist
-source.exclude_patterns = license,images/original/*,app.py,setup.py,dmg_settings.py,macapp.py,*.spec,*.md,requirements*.txt,README*
+source.exclude_dirs = tests,venv,venv-android,__pycache__,.git,.github,build,dist,arkham-app
+source.exclude_patterns = license,images/original/*,app.py,setup.py,build_frontend.py,dmg_settings.py,macapp.py,*.spec,*.md,requirements*.txt,README*
 
 # 入口文件
 source.main = main.py

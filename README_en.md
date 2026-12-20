@@ -106,6 +106,23 @@ Arkham Card Maker/
 
 ---
 
+## Building from source
+
+Release packages include the UI. For development, install Node.js 24 with npm and the Python dependencies for your platform. Run these commands from the repository root.
+
+```sh
+python build_frontend.py
+python server.py
+```
+
+Edit the frontend in `arkham-app/`. Each build installs the locked dependencies and runs `npm run build`, replacing the contents of `static/`.
+
+- Local PyInstaller specs and `python setup.py py2app` build the UI automatically.
+- GitHub Actions builds it once per workflow and shares it across platforms.
+- For Android, run `./build-android.sh debug` or `./build-android.sh release` to build the UI before starting Buildozer.
+
+---
+
 ## 🚀 Quick Start
 
 ### Step 1: Select Workspace

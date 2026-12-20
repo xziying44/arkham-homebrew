@@ -10,12 +10,21 @@ on:
       - main
 
 jobs:
+  build-frontend:
+    uses: ./.github/workflows/build-frontend.yml
+
   build-macos:
+    needs: build-frontend
     runs-on: macos-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-static
+          path: static
 
       - name: Verify icon file
         run: |
@@ -47,6 +56,8 @@ jobs:
           pip install -r requirements-macos.txt
 
       - name: Build with PyInstaller
+        env:
+          ARKHAM_PREBUILT_FRONTEND: '1'
         run: |
           pyinstaller app-macos.spec --clean --noconfirm
 
