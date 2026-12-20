@@ -14,7 +14,8 @@
 
 <p align="center">
   <a href="./README.md">简体中文</a> |
-  <strong>English</strong>
+  <strong>English</strong> |
+  <a href="./README_ru.md">Русский</a>
 </p>
 
 **Custom Card Creation Tool for Arkham Horror LCG**
