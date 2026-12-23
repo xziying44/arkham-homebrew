@@ -1,0 +1,15 @@
+Arkham Horror LCG • 作品及标志权利归各自权利人所有。
+这些图标按官方卡包和遭遇组编号整理，图形为社区整理的矢量素材，非 FFG 发布的原始文件。
+potd 为本地描摹，依据 FFG 的 Power of the Dreamlands 英文卡面预览，非官方源矢量。
+https://www.fantasyflightgames.com/power-of-the-dreamlands/
+Vectors and code mappings: arkham.build (AGPL-3.0, see LICENSE.txt)
+frontend/src/assets/icomoon/arkham.build_ encounters.json
+frontend/src/components/icons/{pack,encounter}-icon.helpers.*
+Data: ArkhamDB arkhamdb-json-data, ArkhamHorror zh-cn scenario translations.
+Changes: exported as individual monochrome SVG and transparent PNG files.
+Footer-only overrides verified against printed cards and the BlastMaster 3.1 collection:
+coh (82017–82021) → venice1, Venetian mooring post. mtt (87007) → mtt, wristwatch.
+Printed bounds at a 24 px slot: mig ~18×14 px, car ~14×19 px.
+Separate encounter use: carnevale mask (82017–82021), single_group (87036),
+epic_multiplayer (87037). The venice bridge is retained for other uses.
+Run python -m bin.build_official_icons in arkham-homebrew with these sibling repositories.

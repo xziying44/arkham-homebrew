@@ -1,0 +1,86 @@
+# 排除 doc ，迷离
+/doc/
+
+# 排除 build 目录
+/build/
+
+# 排除 dist 目录
+/dist/
+
+# 排除 output 目录
+/output/
+
+# 排除 temp 目录
+/temp/
+
+# 排除 venv 目录
+/venv/
+
+/.idea/
+app.spec
+config.json
+output_card.png
+/icons/
+/test_dir/
+/arkham-app/.vscode/
+/global_config.json
+/官方卡重置/
+/remaek_card/官方卡重置/
+
+# 排除 近期打开的目录的 json 文件
+/recent_directories.json
+# 排除 python 编译缓存
+*/__pycache__
+/logs/
+/.workflow/
+/.serena/
+/.claude/
+/remaek_card/translation_data.json
+/remaek_card/db_cards_en.json
+/remaek_card/translation_data_pl.json
+/.codex/
+/.cache/
+/.gemini/
+/language_config.json
+arkham-app/components.d.ts
+/text_box_cache.json
+
+# Docker 部署数据与工作区
+/data/
+/workspace/
+
+# 本机 docker compose 环境（含本机绝对路径，不入库）
+.env
+
+# Local runtime files
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+.venv/
+*.log
+*.db
+*.db-*
+*.sqlite*
+/backups/
+*.pem
+*.key
+
+# Local proofs, scratch runs and test caches
+/tmp/
+.pytest_cache/
+.coverage
+
+# Local private handoff docs and machine-specific workflows
+/docs/Homebrew交接/
+/docs/Anofelis异画卡简中重制经验与流水线交接.md
+/docs/诡镇奇谈卡牌插画风格与AI生图指南.md
+/arkham-app/scripts/enemy-detail/
+/arkham-app/scripts/asset-crop/
+/scripts/extract_card_art.py
+/scripts/export_art_by_template.py
+/bin/recrop_arkpack_portraits.py
+/bin/anofelis_localize_inplace.py
+/bin/anofelis_frames.py
+/AGENTS.md

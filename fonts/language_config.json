@@ -1,0 +1,446 @@
+[
+  {
+    "name": "简体中文",
+    "code": "zh",
+    "fonts": {
+      "title": {
+        "name": "汉仪小隶书简",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "subtitle": {
+        "name": "汉仪小隶书简",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "card_type": {
+        "name": "汉仪小隶书简",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "trait": {
+        "name": "方正舒体",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "bold": {
+        "name": "思源黑体",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "body": {
+        "name": "simfang",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "flavor": {
+        "name": "simfang-Italic",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "collection_info": {
+        "name": "ArnoPro-Bold",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      }
+    },
+    "texts": {
+      "skill": "技能",
+      "location": "地点",
+      "event": "事件",
+      "asset": "支援",
+      "treachery": "诡计",
+      "story": "剧情",
+      "enemy": "敌人",
+      "weakness": "弱点",
+      "basic_weakness": "基础弱点",
+      "deck_size": "牌库卡牌张数",
+      "deck_options": "牌库构筑选项",
+      "deck_requirements": "牌库构筑需求",
+      "not_count": "不计入卡牌张数",
+      "agenda": "密谋",
+      "act": "场景",
+      "resolution": "结局",
+      "upgrades": "升级项",
+      "victory": "胜利<X>。",
+      "Illus": "Illus.",
+      "prey": "<b>猎物</b> - ",
+      "spawn": "<b>生成</b> - ",
+      "forced": "<b>强制</b> - ",
+      "haunted": "<b>闹鬼</b> - ",
+      "objective": "<b>目标</b> - ",
+      "patrol": "巡逻",
+      "revelation": "<b>显现</b> - "
+    }
+  },
+  {
+    "name": "繁体中文",
+    "code": "zh-CHT",
+    "fonts": {
+      "title": {
+        "name": "汉仪小隶书简",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "subtitle": {
+        "name": "汉仪小隶书简",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "card_type": {
+        "name": "汉仪小隶书简",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "trait": {
+        "name": "方正舒体",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "bold": {
+        "name": "思源黑体",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "body": {
+        "name": "simfang",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "flavor": {
+        "name": "simfang-Italic",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "collection_info": {
+        "name": "ArnoPro-Bold",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      }
+    },
+    "texts": {
+      "skill": "技能",
+      "location": "地點",
+      "event": "事件",
+      "asset": "支援",
+      "treachery": "詭計",
+      "story": "劇情",
+      "enemy": "敵人",
+      "weakness": "弱點",
+      "basic_weakness": "基礎弱點",
+      "deck_size": "牌組卡牌張數",
+      "deck_options": "牌組構建選項",
+      "deck_requirements": "牌組構建需求",
+      "not_count": "不計入牌組卡牌張數",
+      "agenda": "密謀",
+      "act": "場景",
+      "resolution": "結局",
+      "upgrades": "升級項",
+      "victory": "勝利<X>。",
+      "Illus": "Illus.",
+      "prey": "<b>獵物</b> - ",
+      "spawn": "<b>生成</b> - ",
+      "forced": "<b>強制</b> - ",
+      "haunted": "<b>鬧鬼</b> - ",
+      "objective": "<b>目標</b> - ",
+      "patrol": "巡邏",
+      "revelation": "<b>顯現</b> - "
+    }
+  },
+  {
+    "name": "English",
+    "code": "en",
+    "fonts": {
+      "title": {
+        "name": "Arkhamic",
+        "size_percent": 0.95,
+        "vertical_offset": 9
+      },
+      "subtitle": {
+        "name": "ArnoPro-Smbd",
+        "size_percent": 0.95,
+        "vertical_offset": 4
+      },
+      "card_type": {
+        "name": "ArnoPro-BoldDisplay",
+        "size_percent": 0.95,
+        "vertical_offset": 3
+      },
+      "trait": {
+        "name": "ArnoPro-BoldItalic",
+        "size_percent": 0.88,
+        "vertical_offset": 9
+      },
+      "bold": {
+        "name": "ArnoPro-Bold",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "body": {
+        "name": "ArnoPro-Regular",
+        "size_percent": 1.15,
+        "vertical_offset": 0
+      },
+      "flavor": {
+        "name": "ArnoPro-Italic",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "collection_info": {
+        "name": "ArnoPro-Bold",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      }
+    },
+    "texts": {
+      "skill": "SKILL",
+      "location": "LOCATION",
+      "event": "EVENT",
+      "asset": "ASSET",
+      "story": "STORY",
+      "treachery": "TREACHERY",
+      "enemy": "ENEMY",
+      "weakness": "WEAKNESS",
+      "basic_weakness": "BASIC WEAKNESS",
+      "deck_size": "Deck Size",
+      "deck_options": "Deckbuilding Options",
+      "deck_requirements": "Deckbuilding Requirements ",
+      "not_count": "do not count toward deck size",
+      "agenda": "Agenda ",
+      "act": "Act ",
+      "resolution": "R",
+      "upgrades": "UPGRADES",
+      "victory": "Victory <X>.",
+      "Illus": "Illus.",
+      "prey": "<b>Prey</b><nbsp>–",
+      "spawn": "<b>Spawn</b><nbsp>–",
+      "forced": "<b>Forced</b><nbsp>–",
+      "haunted": "<b>Haunted</b><nbsp>–",
+      "objective": "<b>Objective</b><nbsp>–",
+      "patrol": "Patrol",
+      "revelation": "<b>Revelation</b><nbsp>–"
+    }
+  },
+  {
+    "name": "Polish",
+    "code": "pl",
+    "fonts": {
+      "title": {
+        "name": "Arkhamic",
+        "size_percent": 0.95,
+        "vertical_offset": 9
+      },
+      "subtitle": {
+        "name": "ArnoPro-Smbd",
+        "size_percent": 0.95,
+        "vertical_offset": 4
+      },
+      "card_type": {
+        "name": "ArnoPro-Smbd",
+        "size_percent": 0.95,
+        "vertical_offset": 3
+      },
+      "trait": {
+        "name": "NimbusRomNo9L-MedIta",
+        "size_percent": 0.88,
+        "vertical_offset": 9
+      },
+      "bold": {
+        "name": "NimbusRomNo9L-Med",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "body": {
+        "name": "ArnoPro-Regular",
+        "size_percent": 1.15,
+        "vertical_offset": 0
+      },
+      "flavor": {
+        "name": "ArnoPro-Italic",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      },
+      "collection_info": {
+        "name": "ArnoPro-Bold",
+        "size_percent": 1.0,
+        "vertical_offset": 0
+      }
+    },
+    "texts": {
+      "skill": "UMIEJĘT.",
+      "location": "LOKALIZACJA",
+      "event": "WYDARZ.",
+      "asset": "ATUT",
+      "story": "FABUŁA",
+      "treachery": "PODSTĘP",
+      "enemy": "WRÓG",
+      "weakness": "OSŁABIENIE",
+      "basic_weakness": "PODSTAWOWE OSŁABIENIE",
+      "deck_size": "Rozmiar talii",
+      "deck_options": "Opcje tworzenia talii",
+      "deck_requirements": "Wymogi tworzenia talii",
+      "not_count": "nie wliczane do wielkości talii",
+      "agenda": "Tajemnica ",
+      "act": "Akt ",
+      "resolution": "Z",
+      "upgrades": "USPRAWNIENIE",
+      "victory": "Zwycięstwo <X>.",
+      "Illus": "Ilus.",
+      "prey": "<b>Polowanie</b><nbsp>–",
+      "spawn": "<b>Rozstawienie</b><nbsp>–",
+      "forced": "<b>Wymuszony</b><nbsp>–",
+      "haunted": "<b>Nawiedzona</b><nbsp>–",
+      "objective": "<b>Cel</b><nbsp>–",
+      "patrol": "Wędrujący",
+      "revelation": "<b>Odkrycie</b><nbsp>–"
+    }
+  },
+  {
+    "name": "Русский",
+    "code": "ru",
+    "fonts": {
+      "title": {
+        "name": "CormorantSC-Bold",
+        "size_percent": 0.95,
+        "vertical_offset": 4
+      },
+      "subtitle": {
+        "name": "OldStandard-Bold",
+        "size_percent": 0.95,
+        "vertical_offset": 4
+      },
+      "card_type": {
+        "name": "OldStandard-Bold",
+        "size_percent": 0.95,
+        "vertical_offset": 3
+      },
+      "trait": {
+        "name": "OldStandard-Italic",
+        "size_percent": 0.88,
+        "vertical_offset": 9
+      },
+      "bold": {
+        "name": "OldStandard-Bold",
+        "size_percent": 1,
+        "vertical_offset": 0
+      },
+      "body": {
+        "name": "OldStandard-Regular",
+        "size_percent": 1.15,
+        "vertical_offset": 0
+      },
+      "flavor": {
+        "name": "OldStandard-Italic",
+        "size_percent": 1,
+        "vertical_offset": 0
+      },
+      "collection_info": {
+        "name": "OldStandard-Bold",
+        "size_percent": 1,
+        "vertical_offset": 0
+      }
+    },
+    "texts": {
+      "skill": "НАВЫК",
+      "location": "ЛОКАЦИЯ",
+      "event": "СОБЫТИЕ",
+      "asset": "АКТИВ",
+      "story": "ИСТОРИЯ",
+      "treachery": "НАПАСТЬ",
+      "enemy": "ВРАГ",
+      "weakness": "СЛАБОСТЬ",
+      "basic_weakness": "БАЗОВАЯ СЛАБОСТЬ",
+      "deck_size": "Размер колоды",
+      "deck_options": "Состав колоды",
+      "deck_requirements": "Требования к колоде ",
+      "not_count": "не учитываются в размере колоды",
+      "agenda": "Замысел ",
+      "act": "Сцена ",
+      "resolution": "И",
+      "upgrades": "УЛУЧШЕНИЯ",
+      "victory": "Победа <X>.",
+      "Illus": "Худ.",
+      "prey": "<b>Добыча</b><nbsp>–",
+      "spawn": "<b>Появление</b><nbsp>–",
+      "forced": "<b>Обязательно</b><nbsp>–",
+      "haunted": "<b>Проклято</b><nbsp>–",
+      "objective": "<b>Цель</b><nbsp>–",
+      "patrol": "Патруль",
+      "revelation": "<b>Открытие</b><nbsp>–"
+    }
+  },
+  {
+    "code": "ja",
+    "name": "日本語",
+    "fonts": {
+      "title": {
+        "name": "NotoSansCJKjp-Regular",
+        "size_percent": 0.94,
+        "vertical_offset": -12
+      },
+      "subtitle": {
+        "name": "NotoSansCJKjp-Regular",
+        "size_percent": 0.92,
+        "vertical_offset": -7
+      },
+      "card_type": {
+        "name": "NotoSansCJKjp-Regular",
+        "size_percent": 0.9,
+        "vertical_offset": -7
+      },
+      "trait": {
+        "name": "NotoSerifCJKjp-Bold",
+        "size_percent": 0.92,
+        "vertical_offset": -4
+      },
+      "bold": {
+        "name": "NotoSerifCJKjp-Bold",
+        "size_percent": 0.92,
+        "vertical_offset": 0
+      },
+      "body": {
+        "name": "NotoSansCJKjp-Regular",
+        "size_percent": 0.92,
+        "vertical_offset": 0
+      },
+      "flavor": {
+        "name": "NotoSerifCJKjp-Regular",
+        "size_percent": 0.92,
+        "vertical_offset": 0
+      },
+      "collection_info": {
+        "name": "NotoSansCJKjp-Regular",
+        "size_percent": 0.8,
+        "vertical_offset": -4
+      }
+    },
+    "texts": {
+      "skill": "スキル",
+      "location": "場所",
+      "event": "イベント",
+      "asset": "所持品",
+      "treachery": "遭遇",
+      "story": "ストーリー",
+      "enemy": "敵",
+      "weakness": "弱点",
+      "basic_weakness": "基本弱点",
+      "deck_size": "デッキ枚数",
+      "deck_options": "デッキ構築条件",
+      "deck_requirements": "必須カード",
+      "not_count": "デッキ枚数に含めない",
+      "agenda": "事件",
+      "act": "物語",
+      "resolution": "結末",
+      "upgrades": "アップグレード",
+      "victory": "勝利点<X>",
+      "Illus": "Illus.",
+      "prey": "<b>捕食者</b>：",
+      "spawn": "<b>出現</b>：",
+      "forced": "<b>強制</b>：",
+      "haunted": "<b>怪異</b>：",
+      "objective": "<b>目標</b>：",
+      "patrol": "巡回",
+      "revelation": "<b>公開時</b>："
+    }
+  }
+]

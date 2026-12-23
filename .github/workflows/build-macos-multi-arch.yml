@@ -1,0 +1,883 @@
+name: Build Desktop App (macOS + Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "*"
+
+jobs:
+  build-macos:
+    strategy:
+      matrix:
+        include:
+          # Apple Silicon (ARM64) - M1/M2/M3 芯片
+          - runner: macos-latest
+            arch: arm64
+            arch_name: "Apple Silicon"
+
+          # Intel (x86_64) - 旧款 Mac
+          - runner: macos-15-intel
+            arch: x86_64
+            arch_name: "Intel"
+
+    runs-on: ${{ matrix.runner }}
+
+    name: Build for ${{ matrix.arch_name }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Display build info
+        run: |
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "🔨 Build Information"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "Runner: ${{ matrix.runner }}"
+          echo "Target Architecture: ${{ matrix.arch_name }} (${{ matrix.arch }})"
+          echo "System Architecture: $(uname -m)"
+          echo "macOS Version: $(sw_vers -productVersion)"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+      - name: Verify icon file
+        run: |
+          if [ -f "favicon.icns" ]; then
+            echo "✅ Icon file found"
+            ls -lh favicon.icns
+          else
+            echo "❌ favicon.icns not found!"
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify Python architecture
+        run: |
+          echo "Python Architecture:"
+          python3 -c "import platform; print(f'  Machine: {platform.machine()}')"
+          python3 -c "import platform; print(f'  Processor: {platform.processor()}')"
+          python3 -c "import struct; print(f'  Bits: {struct.calcsize(\"P\") * 8}-bit')"
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/pip
+          key: ${{ runner.os }}-${{ matrix.arch }}-pip-${{ hashFiles('requirements-macos.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.arch }}-pip-
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller
+          pip install -r requirements-macos.txt
+
+      - name: Build with PyInstaller
+        run: |
+          echo "🔨 Starting build for ${{ matrix.arch_name }}..."
+          pyinstaller app-macos.spec --clean --noconfirm
+
+      - name: Verify build
+        run: |
+          if [ -d "dist/Arkham Card Maker.app" ]; then
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "✅ Build Successful"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "App Size: $(du -sh 'dist/Arkham Card Maker.app' | cut -f1)"
+            echo "Architecture: ${{ matrix.arch }}"
+            echo ""
+            # 验证二进制架构
+            echo "Binary Architecture:"
+            file "dist/Arkham Card Maker.app/Contents/MacOS/Arkham Card Maker"
+            lipo -info "dist/Arkham Card Maker.app/Contents/MacOS/Arkham Card Maker" || true
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          else
+            echo "❌ Build failed"
+            exit 1
+          fi
+
+      - name: Install dmgbuild
+        run: |
+          pip install dmgbuild
+
+      - name: Create DMG
+        run: |
+          DMG_NAME="Arkham-Card-Maker-${{ matrix.arch }}.dmg"
+          VOLUME_NAME="Arkham Card Maker (${{ matrix.arch_name }})"
+
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "📀 Creating DMG: $DMG_NAME"
+          echo "   Architecture: ${{ matrix.arch }}"
+          echo "   Volume Name: $VOLUME_NAME"
+          echo "   Method: dmgbuild (Python)"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+          # 删除旧的 DMG 文件（如果存在）
+          rm -f "$DMG_NAME" 2>/dev/null || true
+
+          # 使用外部 Python 脚本创建 DMG
+          python3 .github/scripts/create_dmg.py \
+            --output "$DMG_NAME" \
+            --volume-name "$VOLUME_NAME"
+
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "✅ DMG creation completed"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+      - name: Verify DMG
+        run: |
+          DMG_FILE="Arkham-Card-Maker-${{ matrix.arch }}.dmg"
+          if [ -f "$DMG_FILE" ]; then
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "📦 DMG Information"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "File: $DMG_FILE"
+            echo "Size: $(du -sh '$DMG_FILE' | cut -f1)"
+            echo "Architecture: ${{ matrix.arch }}"
+            echo "For: ${{ matrix.arch_name }}"
+            echo "Build Method: dmgbuild (Python)"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          else
+            echo "❌ DMG not found!"
+            exit 1
+          fi
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arkham-Card-Maker-${{ matrix.arch }}
+          path: Arkham-Card-Maker-${{ matrix.arch }}.dmg
+          retention-days: 30
+          if-no-files-found: error
+
+  build-windows:
+    runs-on: windows-latest
+
+    name: Build for Windows (x86_64)
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build with PyInstaller
+        run: |
+          pyinstaller app.spec --clean --noconfirm
+
+      - name: Prepare Windows directory
+        shell: pwsh
+        run: |
+          if (Test-Path "dist/Arkham Card Maker") {
+            Remove-Item "dist/Arkham Card Maker" -Recurse -Force
+          }
+          if (-Not (Test-Path "dist/ArkhamHomebrew")) {
+            Write-Error "dist/ArkhamHomebrew not found after build"
+          }
+          Rename-Item "dist/ArkhamHomebrew" "Arkham Card Maker"
+
+      - name: Create Windows ZIP package
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist/Arkham Card Maker\*" -DestinationPath "Arkham-Card-Maker-win.zip" -Force
+
+      - name: Upload Windows ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: Arkham-Card-Maker-win
+          path: Arkham-Card-Maker-win.zip
+          retention-days: 30
+          if-no-files-found: error
+
+  build-linux:
+    strategy:
+      matrix:
+        include:
+          # Debian 系列 - 生成 .deb 包（适用于 Ubuntu、Mint、Debian 及其衍生版）
+          - distro: debian
+            runner: ubuntu-24.04
+            distro_name: "Debian/Ubuntu/Mint"
+            distro_version: "Debian 12+, Ubuntu 24.04+, Mint 22+"
+            pkg_format: deb
+            pkg_manager: apt
+            dependencies: "python3-pyqt6, python3-pyqt6.qtwebengine, libayatana-appindicator3-1"
+            install_cmd: |
+              sudo apt-get update
+              sudo apt-get install -y \
+                python3 python3-pip python3-dev \
+                python3-pyqt6 python3-pyqt6.qtwebengine \
+                libayatana-appindicator3-1 gir1.2-ayatanaappindicator3-0.1 \
+                pkg-config \
+                binutils patchelf ruby ruby-dev build-essential
+              sudo gem install --no-document fpm
+
+          # Fedora 系列 - 生成 .rpm 包（适用于 Fedora、RHEL、CentOS）
+          - distro: fedora
+            runner: ubuntu-22.04
+            distro_name: "Fedora/RHEL/CentOS"
+            distro_version: "Fedora 38+, RHEL 9+, CentOS Stream 9+"
+            pkg_format: rpm
+            pkg_manager: dnf
+            dependencies: "python3-pyqt6, python3-pyqt6-webengine"
+            install_cmd: |
+              # 设置 UTF-8 locale 以支持中文字符
+              dnf install -y glibc-langpack-en
+              export LANG=en_US.UTF-8
+              export LC_ALL=en_US.UTF-8
+
+              dnf install -y \
+                python3 python3-pip python3-devel \
+                python3-pyqt6 python3-pyqt6-webengine \
+                binutils patchelf \
+                gcc gcc-c++ make \
+                ruby ruby-devel rubygems rpm-build
+              gem install --no-document fpm
+
+          # 通用 Linux - Ubuntu 22.04 基础（适用于旧版发行版）- 使用 PyQt5
+          - distro: generic-ubuntu22
+            runner: ubuntu-22.04
+            distro_name: "Generic Linux (Ubuntu 22.04 base)"
+            distro_version: "Ubuntu 22.04 LTS, Debian 11, Mint 20-21, and compatible distributions"
+            ubuntu_version: "22.04"
+            pkg_format: tar.gz
+            pkg_manager: manual
+            dependencies: ""
+            install_cmd: |
+              sudo apt-get update
+              sudo apt-get install -y \
+                python3 python3-pip python3-dev \
+                python3-pyqt5 python3-pyqt5.qtwebengine \
+                libayatana-appindicator3-1 gir1.2-ayatanaappindicator3-0.1 \
+                pkg-config \
+                binutils patchelf
+
+          # 通用 Linux - Ubuntu 24.04 基础（适用于新版发行版）- 使用 PyQt6
+          - distro: generic-ubuntu24
+            runner: ubuntu-24.04
+            distro_name: "Generic Linux (Ubuntu 24.04 base)"
+            distro_version: "Ubuntu 24.04 LTS, Debian 12+, Mint 22+, and newer distributions"
+            ubuntu_version: "24.04"
+            pkg_format: tar.gz
+            pkg_manager: manual
+            dependencies: ""
+            install_cmd: |
+              sudo apt-get update
+              sudo apt-get install -y \
+                python3 python3-pip python3-dev \
+                python3-pyqt6 python3-pyqt6.qtwebengine \
+                libayatana-appindicator3-1 gir1.2-ayatanaappindicator3-0.1 \
+                pkg-config \
+                binutils patchelf
+
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.distro == 'fedora' && 'fedora:41' || null }}
+
+    name: Build for ${{ matrix.distro_name }} (${{ matrix.distro_version }})
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Display build info
+        run: |
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "🔨 Build Information"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "Distribution: ${{ matrix.distro_name }}"
+          echo "Version: ${{ matrix.distro_version }}"
+          echo "Package Format: ${{ matrix.pkg_format }}"
+          echo "Package Manager: ${{ matrix.pkg_manager }}"
+          echo "Runner: ${{ matrix.runner }}"
+          echo "System Architecture: $(uname -m)"
+          echo "Kernel Version: $(uname -r)"
+          if command -v lsb_release &> /dev/null; then
+            echo "OS Info: $(lsb_release -d | cut -f2-)"
+          elif [ -f /etc/os-release ]; then
+            echo "OS Info: $(grep PRETTY_NAME /etc/os-release | cut -d'"' -f2)"
+          fi
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+      - name: Install system dependencies
+        run: |
+          echo "Installing dependencies for ${{ matrix.distro_name }}..."
+          ${{ matrix.install_cmd }}
+
+      # 方案1：使用系统 Python 3.10（不使用 actions/setup-python）
+      - name: Configure Python environment
+        run: |
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "🔧 Configuring Python environment"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+          # 清除预设的 PYTHONPATH 避免版本冲突
+          echo "PYTHONPATH=" >> $GITHUB_ENV
+          echo "PYTHONNOUSERSITE=1" >> $GITHUB_ENV
+
+          # 验证系统 Python 版本和 gi 模块
+          echo "Python version:"
+          python3 --version
+          echo ""
+          echo "Python executable:"
+          command -v python3
+          echo ""
+
+          # 检查 gi 模块是否可用
+          if python3 -c "import gi" 2>/dev/null; then
+            echo "✅ gi module available in system Python"
+            python3 -c "import gi; print('   gi module path:', gi.__file__)"
+          else
+            echo "⚠️  Warning: gi module not found in system Python"
+            echo "   This may cause build failures"
+          fi
+
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+      - name: Cache pip packages and venv
+        if: matrix.distro != 'fedora'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            venv
+          key: ${{ runner.os }}-${{ matrix.distro }}-venv-${{ hashFiles('requirements-linux.txt') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ matrix.distro }}-venv-
+
+      - name: Install Python dependencies
+        run: |
+          # 创建虚拟环境（如果不存在，--system-site-packages 允许访问系统 gi 模块）
+          if [ ! -d "venv" ]; then
+            echo "Creating new virtual environment..."
+            python3 -m venv --system-site-packages venv
+          else
+            echo "Virtual environment restored from cache"
+          fi
+
+          source venv/bin/activate
+
+          # 在虚拟环境中安装依赖
+          pip install --upgrade pip setuptools wheel
+          pip install pyinstaller
+          pip install -r requirements-linux.txt
+
+          # 将虚拟环境的 bin 目录添加到 PATH（后续步骤生效）
+          echo "${{ github.workspace }}/venv/bin" >> $GITHUB_PATH
+
+          # 保存虚拟环境激活状态（通过环境变量）
+          echo "VIRTUAL_ENV=${{ github.workspace }}/venv" >> $GITHUB_ENV
+
+      - name: Verify Qt and PyQt installation
+        run: |
+          # 激活虚拟环境
+          source venv/bin/activate
+
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          echo "📦 Verifying Qt and PyQt installation"
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+
+          python3 - << 'PY'
+          import sys
+          import os
+
+          print("✓ Python:", sys.version)
+          print("✓ Python executable:", sys.executable)
+          print()
+
+          # 根据 Ubuntu 版本验证对应的 PyQt 版本
+          ubuntu_version = os.environ.get('MATRIX_UBUNTU_VERSION', '24.04')
+
+          if ubuntu_version == '22.04':
+              # Ubuntu 22.04 使用 PyQt5
+              try:
+                  from PyQt5 import QtCore, QtWidgets, QtWebEngineWidgets
+                  print("✓ PyQt5: OK")
+                  print("  QtCore version:", QtCore.PYQT_VERSION_STR)
+                  print("  Qt version:", QtCore.QT_VERSION_STR)
+                  print("✓ QtWebEngineWidgets: OK")
+              except ImportError as e:
+                  print("✗ PyQt5 import failed:", e)
+                  sys.exit(1)
+          else:
+              # Ubuntu 24.04+ 和其他发行版使用 PyQt6
+              try:
+                  from PyQt6 import QtCore, QtWidgets, QtWebEngineWidgets
+                  print("✓ PyQt6: OK")
+                  print("  QtCore version:", QtCore.PYQT_VERSION_STR)
+                  print("  Qt version:", QtCore.QT_VERSION_STR)
+                  print("✓ QtWebEngineWidgets: OK")
+              except ImportError as e:
+                  print("✗ PyQt6 import failed:", e)
+                  sys.exit(1)
+
+          print()
+          print("✅ All modules verified successfully")
+          PY
+
+          echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        env:
+          MATRIX_UBUNTU_VERSION: ${{ matrix.ubuntu_version }}
+
+      - name: Build with PyInstaller
+        run: |
+          echo "🔨 Starting build for ${{ matrix.distro_name }}..."
+
+          # 激活虚拟环境（确保所有发行版都能找到 pyinstaller）
+          source venv/bin/activate
+
+          pyinstaller app-linux.spec --clean --noconfirm
+
+      - name: Verify build
+        run: |
+          if [ -d "dist/Arkham Card Maker" ]; then
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "✅ Build Successful"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "Distribution: ${{ matrix.distro_name }}"
+            echo "App Size: $(du -sh 'dist/Arkham Card Maker' | cut -f1)"
+            echo "Architecture: x86_64"
+            echo ""
+            echo "Binary Information:"
+            file "dist/Arkham Card Maker/Arkham Card Maker"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          else
+            echo "❌ Build failed"
+            exit 1
+          fi
+
+      # 原生包构建（.deb 或 .rpm）
+      - name: Prepare package structure (native packages)
+        if: matrix.pkg_format != 'tar.gz'
+        run: |
+          mkdir -p package/opt/arkham-card-maker
+          mkdir -p package/usr/share/applications
+          mkdir -p package/usr/share/pixmaps
+
+          # 复制应用文件
+          cp -r "dist/Arkham Card Maker"/* package/opt/arkham-card-maker/
+
+          # 复制图标
+          cp favicon.png package/usr/share/pixmaps/arkham-card-maker.png
+          cp favicon.png package/opt/arkham-card-maker/favicon.png
+
+          # 复制 .desktop 文件并设置权限
+          cp arkham-card-maker.desktop package/usr/share/applications/
+          chmod 644 package/usr/share/applications/arkham-card-maker.desktop
+
+          # 准备 post-install 脚本
+          mkdir -p scripts
+          cp .github/scripts/postinstall.sh scripts/
+          chmod 755 scripts/postinstall.sh
+
+          echo "✅ Package structure prepared"
+
+      - name: Create native package (${{ matrix.pkg_format }})
+        if: matrix.pkg_format != 'tar.gz'
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "$GITHUB_REF_NAME" ]; then
+            VERSION="1.0.0"
+          fi
+
+          echo "Creating ${{ matrix.pkg_format }} package version $VERSION..."
+
+          # 为 Fedora container 设置 UTF-8 环境变量（解决中文编码问题）
+          if [ "${{ matrix.distro }}" = "fedora" ]; then
+            export LANG=en_US.UTF-8
+            export LC_ALL=en_US.UTF-8
+            echo "Set UTF-8 locale for RPM package creation"
+          fi
+
+          # 将逗号分隔的依赖转换为 fpm 的 --depends 参数
+          DEPS="${{ matrix.dependencies }}"
+          DEPS_ARGS=""
+          IFS=',' read -ra DEP_ARRAY <<< "$DEPS"
+          for dep in "${DEP_ARRAY[@]}"; do
+            dep=$(echo "$dep" | xargs)  # 去除空格
+            DEPS_ARGS="$DEPS_ARGS --depends $dep"
+          done
+
+          fpm -s dir -t ${{ matrix.pkg_format }} \
+            -n arkham-card-maker \
+            -v "$VERSION" \
+            --vendor "Arkham Card Maker Team" \
+            --maintainer "Arkham Card Maker <support@arkham-card-maker.com>" \
+            --description "Create custom cards for Arkham Horror LCG" \
+            --url "https://github.com/xziying44/arkham-homebrew" \
+            --license "MIT" \
+            --architecture x86_64 \
+            $DEPS_ARGS \
+            --after-install scripts/postinstall.sh \
+            --after-remove /dev/null \
+            -C package \
+            opt usr
+
+          echo "✅ ${{ matrix.pkg_format }} package created successfully"
+
+      - name: Verify native package
+        if: matrix.pkg_format != 'tar.gz'
+        run: |
+          PACKAGE_FILE=$(ls arkham-card-maker*.${{ matrix.pkg_format }})
+          if [ -f "$PACKAGE_FILE" ]; then
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "📦 ${{ matrix.distro_name }} Package Information"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "File: $PACKAGE_FILE"
+            echo "Size: $(du -sh '$PACKAGE_FILE' | cut -f1)"
+            echo "Format: ${{ matrix.pkg_format }}"
+            echo "Distribution: ${{ matrix.distro_name }}"
+            echo "Architecture: x86_64"
+            echo ""
+            echo "Package Contents:"
+            if [ "${{ matrix.pkg_format }}" = "deb" ]; then
+              dpkg -c "$PACKAGE_FILE" | head -20
+            else
+              rpm -qlp "$PACKAGE_FILE" | head -20
+            fi
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          else
+            echo "❌ Package not found!"
+            exit 1
+          fi
+
+      - name: Rename native package
+        if: matrix.pkg_format != 'tar.gz'
+        run: |
+          PACKAGE_FILE=$(ls arkham-card-maker*.${{ matrix.pkg_format }})
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "$GITHUB_REF_NAME" ]; then
+            VERSION="1.0.0"
+          fi
+          NEW_NAME="arkham-card-maker_${VERSION}_${{ matrix.distro }}.${{ matrix.pkg_format }}"
+          mv "$PACKAGE_FILE" "$NEW_NAME"
+          echo "✅ Renamed to: $NEW_NAME"
+
+      # 通用 tar.gz 构建
+      - name: Create generic tar.gz package
+        if: matrix.pkg_format == 'tar.gz'
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "$GITHUB_REF_NAME" ]; then
+            VERSION="1.0.0"
+          fi
+
+          cd dist
+          tar -czf "../arkham-card-maker_${VERSION}_linux-ubuntu${{ matrix.ubuntu_version }}.tar.gz" "Arkham Card Maker"
+          cd ..
+          echo "✅ Generic tar.gz (Ubuntu ${{ matrix.ubuntu_version }}) created successfully"
+
+      - name: Verify tar.gz package
+        if: matrix.pkg_format == 'tar.gz'
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -z "$VERSION" ] || [ "$VERSION" = "$GITHUB_REF_NAME" ]; then
+            VERSION="1.0.0"
+          fi
+          PACKAGE_FILE="arkham-card-maker_${VERSION}_linux-ubuntu${{ matrix.ubuntu_version }}.tar.gz"
+          if [ -f "$PACKAGE_FILE" ]; then
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "📦 Generic Linux Package Information"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+            echo "File: $PACKAGE_FILE"
+            echo "Size: $(du -sh '$PACKAGE_FILE' | cut -f1)"
+            echo "Format: tar.gz"
+            echo "Base: Ubuntu ${{ matrix.ubuntu_version }} LTS"
+            echo "Compatible: All Linux distributions"
+            echo "Architecture: x86_64"
+            echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+          else
+            echo "❌ tar.gz not found!"
+            exit 1
+          fi
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: arkham-card-maker-${{ matrix.distro }}
+          path: |
+            arkham-card-maker_*_${{ matrix.distro }}.${{ matrix.pkg_format }}
+            arkham-card-maker_*_linux-ubuntu${{ matrix.ubuntu_version }}.tar.gz
+          retention-days: 30
+          if-no-files-found: error
+
+  # 创建构建摘要
+  build-summary:
+    needs:
+      - build-macos
+      - build-linux
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Create Build Summary
+        run: |
+          cat >> $GITHUB_STEP_SUMMARY << 'EOF'
+          # 🎉 构建完成
+
+          ## 📥 下载安装包
+
+          ### 🍎 macOS
+          - **Apple Silicon (M1/M2/M3)**: `Arkham-Card-Maker-arm64.dmg`
+          - **Intel**: `Arkham-Card-Maker-x86_64.dmg`
+
+          **安装：** 双击 DMG → 拖拽到 Applications → 右键打开（绕过签名警告）
+
+          ---
+
+          ### 🪟 Windows (64位)
+          - **下载：** `Arkham-Card-Maker-win.zip`
+
+          **安装：** 使用 **7-Zip/Bandizip/WinRAR** 解压 → 运行 `Arkham Card Maker.exe`
+
+          #### ⚠️ 特别提醒
+          **不推荐使用 Windows 自带 ZIP 解压**，可能导致 DLL 文件被锁定而无法运行。请使用第三方解压软件。
+
+          #### **Important Note for Windows Users**
+          **Do NOT use the default Windows ZIP extractor**. It may lock DLL files, preventing the app from running. Use 7-Zip, Bandizip, or WinRAR instead.
+
+          ---
+
+          ### 🐧 Linux
+          - **Debian/Ubuntu 24.04+/Mint 22+**: `arkham-card-maker_xxx_debian.deb`
+          - **Fedora/RHEL/CentOS**: `arkham-card-maker_xxx_fedora.rpm`
+          - **通用版本（Ubuntu 22.04 base）**: `arkham-card-maker_xxx_linux-ubuntu22.04.tar.gz`
+          - **通用版本（Ubuntu 24.04 base）**: `arkham-card-maker_xxx_linux-ubuntu24.04.tar.gz`
+
+          **安装（原生包）：**
+          ```bash
+          # Debian/Ubuntu 24.04+
+          sudo dpkg -i arkham-card-maker_*_debian.deb && sudo apt-get install -f
+
+          # Fedora/RHEL
+          sudo dnf install arkham-card-maker_*_fedora.rpm
+          ```
+
+          **通用版本（选择匹配的基础版本）：**
+          ```bash
+          # Ubuntu 22.04 / Debian 11 / Mint 20-21 / 旧版系统
+          tar -xzf arkham-card-maker_*_linux-ubuntu22.04.tar.gz
+          cd "Arkham Card Maker" && ./Arkham\ Card\ Maker
+
+          # Ubuntu 24.04 / Debian 12+ / Mint 22+ / 新版系统
+          tar -xzf arkham-card-maker_*_linux-ubuntu24.04.tar.gz
+          cd "Arkham Card Maker" && ./Arkham\ Card\ Maker
+          ```
+
+          **💡 选择指南：**
+          - **有疑问？** 选择 Ubuntu 22.04 版本（更好的兼容性）
+          - **最新系统？** 选择 Ubuntu 24.04 版本（更新的库）
+
+          ---
+
+          **❓ 如何确定 Mac 芯片？** 左上角  → 关于本机 → 查看"芯片"（M1/M2/M3 = ARM64，Intel = x86_64）
+
+          *构建时间: $(date -u '+%Y-%m-%d %H:%M:%S UTC')*
+          EOF
+
+  release:
+    needs:
+      - build-macos
+      - build-windows
+      - build-linux
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+
+    env:
+      VERSION: ${{ github.ref_name }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: List artifacts structure
+        run: |
+          echo "Downloaded artifacts:"
+          ls -R artifacts
+
+      - name: Prepare release assets
+        run: |
+          mkdir -p release
+
+          # macOS
+          mv "artifacts/Arkham-Card-Maker-arm64/Arkham-Card-Maker-arm64.dmg" \
+             "release/Arkham-Card-Maker-${VERSION}-macos-arm64.dmg"
+          mv "artifacts/Arkham-Card-Maker-x86_64/Arkham-Card-Maker-x86_64.dmg" \
+             "release/Arkham-Card-Maker-${VERSION}-macos-x86_64.dmg"
+
+          # Windows
+          mv "artifacts/Arkham-Card-Maker-win/Arkham-Card-Maker-win.zip" \
+             "release/Arkham-Card-Maker-${VERSION}-win.zip"
+
+          # Linux - Debian (.deb)
+          DEBIAN_DEB=$(find artifacts/arkham-card-maker-debian -name "*.deb")
+          cp "$DEBIAN_DEB" "release/arkham-card-maker-${VERSION}-debian.deb"
+
+          # Linux - Fedora (.rpm)
+          FEDORA_RPM=$(find artifacts/arkham-card-maker-fedora -name "*.rpm")
+          cp "$FEDORA_RPM" "release/arkham-card-maker-${VERSION}-fedora.rpm"
+
+          # Linux - Generic Ubuntu 22.04 (tar.gz)
+          GENERIC_22=$(find artifacts/arkham-card-maker-generic-ubuntu22 -name "*ubuntu22.04.tar.gz")
+          cp "$GENERIC_22" "release/arkham-card-maker-${VERSION}-linux-ubuntu22.04.tar.gz"
+
+          # Linux - Generic Ubuntu 24.04 (tar.gz)
+          GENERIC_24=$(find artifacts/arkham-card-maker-generic-ubuntu24 -name "*ubuntu24.04.tar.gz")
+          cp "$GENERIC_24" "release/arkham-card-maker-${VERSION}-linux-ubuntu24.04.tar.gz"
+
+          echo "Release assets prepared:"
+          ls -lh release/
+
+      - name: Extract changelog for current version
+        id: changelog
+        run: |
+          VERSION="${{ github.ref_name }}"
+          echo "Extracting changelog for version: $VERSION"
+
+          # 移除 v 前缀（如果有）
+          VERSION_NO_V="${VERSION#v}"
+
+          echo "Looking for version: ${VERSION_NO_V}"
+          echo "Checking if CHANGELOG files exist..."
+          ls -la CHANGELOG*.md || true
+
+          # 提取中文更新日志
+          # 使用 sed 从 ## [版本号] 开始提取到下一个 ## [ 或 --- 分隔符
+          echo "Extracting Chinese changelog..."
+          CHANGELOG_ZH=$(sed -n "/^## \[${VERSION_NO_V}\]/,/^## \[/p" CHANGELOG.md | sed '1d;$d')
+
+          # 如果为空，可能是最后一个版本，尝试提取到 --- 分隔符
+          if [ -z "$CHANGELOG_ZH" ]; then
+            CHANGELOG_ZH=$(sed -n "/^## \[${VERSION_NO_V}\]/,/^---/p" CHANGELOG.md | sed '1d;$d')
+          fi
+
+          if [ -z "$CHANGELOG_ZH" ]; then
+            echo "⚠️  No Chinese changelog found for version $VERSION"
+            CHANGELOG_ZH="请查看完整更新日志：[CHANGELOG.md](https://github.com/xziying44/arkham-homebrew/blob/master/CHANGELOG.md)"
+          else
+            echo "✅ Chinese changelog extracted successfully"
+            echo "Preview: ${CHANGELOG_ZH:0:100}..."
+          fi
+
+          # 提取英文更新日志
+          echo "Extracting English changelog..."
+          CHANGELOG_EN=$(sed -n "/^## \[${VERSION_NO_V}\]/,/^## \[/p" CHANGELOG_EN.md | sed '1d;$d')
+
+          # 如果为空，可能是最后一个版本，尝试提取到 --- 分隔符
+          if [ -z "$CHANGELOG_EN" ]; then
+            CHANGELOG_EN=$(sed -n "/^## \[${VERSION_NO_V}\]/,/^---/p" CHANGELOG_EN.md | sed '1d;$d')
+          fi
+
+          if [ -z "$CHANGELOG_EN" ]; then
+            echo "⚠️  No English changelog found for version $VERSION"
+            CHANGELOG_EN="See full changelog: [CHANGELOG_EN.md](https://github.com/xziying44/arkham-homebrew/blob/master/CHANGELOG_EN.md)"
+          else
+            echo "✅ English changelog extracted successfully"
+            echo "Preview: ${CHANGELOG_EN:0:100}..."
+          fi
+
+          # 输出到 GitHub Actions 环境变量（处理多行）
+          {
+            echo "CHANGELOG_ZH<<EOF"
+            echo "$CHANGELOG_ZH"
+            echo "EOF"
+            echo "CHANGELOG_EN<<EOF"
+            echo "$CHANGELOG_EN"
+            echo "EOF"
+          } >> $GITHUB_OUTPUT
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            release/Arkham-Card-Maker-${{ env.VERSION }}-macos-arm64.dmg
+            release/Arkham-Card-Maker-${{ env.VERSION }}-macos-x86_64.dmg
+            release/Arkham-Card-Maker-${{ env.VERSION }}-win.zip
+            release/arkham-card-maker-${{ env.VERSION }}-debian.deb
+            release/arkham-card-maker-${{ env.VERSION }}-fedora.rpm
+            release/arkham-card-maker-${{ env.VERSION }}-linux-ubuntu22.04.tar.gz
+            release/arkham-card-maker-${{ env.VERSION }}-linux-ubuntu24.04.tar.gz
+          body: |
+            ## 🎉 Arkham Card Maker ${{ env.VERSION }}
+
+            ### ✨ 更新日志 / What's New
+
+            #### 中文 / Chinese
+            ${{ steps.changelog.outputs.CHANGELOG_ZH }}
+
+            #### English
+            ${{ steps.changelog.outputs.CHANGELOG_EN }}
+
+            ---
+
+            ### 📦 下载安装包
+
+            #### 🍎 macOS
+            - **Apple Silicon (M1/M2/M3)**: `Arkham-Card-Maker-${{ env.VERSION }}-macos-arm64.dmg`
+            - **Intel**: `Arkham-Card-Maker-${{ env.VERSION }}-macos-x86_64.dmg`
+
+            **安装：** 双击 DMG → 拖拽到 Applications → 右键打开
+
+            ---
+
+            #### 🪟 Windows (64位)
+            - **下载：** `Arkham-Card-Maker-${{ env.VERSION }}-win.zip`
+
+            **安装：** 使用 **7-Zip/Bandizip/WinRAR** 解压 → 运行 exe
+
+            #### ⚠️ 特别提醒
+            **不推荐使用 Windows 自带 ZIP 解压**，可能导致 DLL 文件被锁定。请使用第三方解压软件。
+
+            #### **Important Note for Windows Users**
+            **Do NOT use the default Windows ZIP extractor**. It may lock DLL files. Use 7-Zip, Bandizip, or WinRAR instead.
+
+            ---
+
+            #### 🐧 Linux
+            - **Debian/Ubuntu/Mint**: `arkham-card-maker-${{ env.VERSION }}-debian.deb` (Ubuntu 24.04+ base)
+            - **Fedora/RHEL/CentOS**: `arkham-card-maker-${{ env.VERSION }}-fedora.rpm`
+            - **其他发行版**:
+              - **Ubuntu 22.04 LTS**: `arkham-card-maker-${{ env.VERSION }}-linux-ubuntu22.04.tar.gz`
+              - **Ubuntu 24.04 LTS**: `arkham-card-maker-${{ env.VERSION }}-linux-ubuntu24.04.tar.gz`
+
+            **安装（原生包）：**
+            ```bash
+            # Debian/Ubuntu 24.04+
+            sudo dpkg -i arkham-card-maker-${{ env.VERSION }}-debian.deb && sudo apt-get install -f
+
+            # Fedora/RHEL
+            sudo dnf install arkham-card-maker-${{ env.VERSION }}-fedora.rpm
+            ```
+
+            **通用版本（选择匹配的 Ubuntu 版本）：**
+            ```bash
+            # Ubuntu 22.04 / Debian 11 / Mint 20-21
+            tar -xzf arkham-card-maker-${{ env.VERSION }}-linux-ubuntu22.04.tar.gz
+            cd "Arkham Card Maker" && ./Arkham\ Card\ Maker
+
+            # Ubuntu 24.04 / Debian 12+ / Mint 22+
+            tar -xzf arkham-card-maker-${{ env.VERSION }}-linux-ubuntu24.04.tar.gz
+            cd "Arkham Card Maker" && ./Arkham\ Card\ Maker
+            ```
+
+            ---
+
+            *完整文档请查看 [README](https://github.com/xziying44/arkham-homebrew)*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

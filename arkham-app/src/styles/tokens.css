@@ -1,0 +1,36 @@
+/* 卡牌工作台共用基础样式。两个仓库独立发布，更新时同步两份 tokens.css。 */
+:root {
+  --font: "Helvetica Neue", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --serif: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", SimSun, Georgia, serif;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 15px;
+  --fs-read: 16px; --fs-xl: 19px; --fs-2xl: 28px;
+  --lh-tight: 1.35; --lh-normal: 1.55; --lh-read: 1.65;
+  --sp1: 4px; --sp2: 8px; --sp3: 12px; --sp4: 16px; --sp5: 24px; --sp6: 32px;
+  --h-ctl: 38px; --h-ctl-sm: 32px; --h-touch: 44px;
+  --r-sm: 5px; --r: 8px; --r-lg: 12px; --r-pill: 999px;
+  --pane-header-h: 50px; --pane-footer-h: 54px; --pane-gutter: 22px;
+  --topbar-h: 58px; --rail-w: 200px; --rail-mini: 60px;
+  --ease: cubic-bezier(.2,0,.2,1); --dur: .15s;
+  --focus: var(--blue);
+}
+.studio-rail {
+  --rail-bg: var(--bg-2);
+  --rail-accent: var(--blue);
+  color: var(--fg);
+}
+.studio-rail :is([aria-current="page"], a.active) {
+  box-shadow: inset 3px 0 var(--rail-accent);
+}
+::selection { background: var(--hl); color: var(--hl-fg); }
+kbd {
+  font: 500 11px/1.5 var(--mono); white-space: nowrap;
+  display: inline-block; padding: 0 5px; border-radius: 4px;
+  background: var(--bg-3); border: 1px solid var(--line-2); color: var(--fg-2);
+}
+body { font-family: var(--font); background: var(--bg); color: var(--fg); }
+* { scrollbar-color: var(--line-2) transparent; scrollbar-width: thin; }
+:where(button,a,[tabindex]):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (prefers-reduced-motion:reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; scroll-behavior: auto !important; }
+}

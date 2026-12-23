@@ -1,0 +1,106 @@
+/* 入口页与工作区共用的品牌标记和工具按钮 */
+.studio-mark { display:inline-block; flex:none; width:30px; height:30px; background:center / contain no-repeat var(--mark); }
+.tool-button {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-width:34px; height:34px; padding:0 7px; border:1px solid transparent; border-radius:var(--r);
+  background:transparent; color:var(--fg-2); cursor:pointer;
+}
+.tool-button:hover { background:var(--bg-4); color:var(--fg); }
+.portal, .portal * { box-sizing:border-box; }
+.portal {
+  --gutter:max(6vw, (100% - 1180px) / 2);
+  --bar-height:76px;
+  height:100%; overflow:auto; position:relative; isolation:isolate;
+  color:var(--fg); font:var(--fs-md)/var(--lh-normal) var(--font); background:var(--bg-2);
+}
+.portal-bar {
+  display:flex; align-items:center; gap:12px; height:var(--bar-height);
+  position:absolute; z-index:1; inset:0 0 auto; padding:0 var(--gutter);
+  color:white;
+}
+.portal-bar .studio-mark { width:38px; height:38px; }
+.portal-brand { font-size:19px; font-weight:700; letter-spacing:.04em; margin-right:auto; line-height:1.25; }
+.portal-bar .tool-button {
+  color:inherit; border-color:#ffffff5c; background:#09142452;
+  min-width:38px; height:38px; border-radius:4px;
+}
+.portal-bar .tool-button:hover { background:#ffffff30; border-color:white; }
+.portal-bar :focus-visible, .portal-cover :focus-visible { outline:2px solid white; outline-offset:3px; }
+.portal-main { width:100%; }
+.portal-cover {
+  position:relative; isolation:isolate; overflow:hidden; background:#0c1424; color:white;
+  min-height:clamp(420px,62svh,760px);
+  padding:calc(var(--bar-height) + 44px) var(--gutter) 82px;
+  display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
+}
+.portal-art, .portal-cover::before { position:absolute; inset:0; width:100%; height:100%; }
+.portal-art { object-fit:cover; object-position:var(--art-focus, center); z-index:-2; }
+.portal-cover::before {
+  content:""; z-index:-1;
+  background:linear-gradient(180deg, #030911cf, transparent 30%, transparent 68%, #050b1780),
+    linear-gradient(90deg, #040b19e8, #081226a6 30%, #07122412 68%);
+}
+/* 可伸缩的弧线分隔主视觉和操作区，跟随明暗底色。 */
+.portal-cover::after {
+  content:""; position:absolute; inset:auto -12% -1px; height:clamp(22px,3.4vw,58px);
+  background:var(--bg-2); border-radius:52% 48% 0 0 / 100% 100% 0 0; pointer-events:none;
+}
+.portal-series { margin:0 0 12px; font:600 15px/1.4 Georgia,var(--serif); letter-spacing:.09em; }
+.portal-cover h1 {
+  margin:0; max-width:15ch; text-wrap:balance; text-transform:uppercase;
+  font:900 clamp(42px,4.8vw,78px)/1.14 var(--serif); letter-spacing:.02em;
+  color:white; text-shadow:0 2px 14px #0005;
+}
+.portal-note { margin:18px 0 26px; max-width:min(480px,50vw); color:#f2f6ff; font-size:16px; line-height:1.7; }
+.portal-action {
+  display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:48px;
+  padding:0 26px; border:none; border-radius:4px; font:700 16px/1.4 var(--font);
+  white-space:nowrap; color:white; background:var(--brand-blue); cursor:pointer;
+  transition:background var(--dur),transform var(--dur);
+}
+.portal-action:hover:not(:disabled) { background:#0a50bd; }
+.portal-action:active:not(:disabled) { transform:translateY(1px); }
+.portal-action:disabled { background:#40526a; color:#dce5ee; cursor:default; }
+.portal-source {
+  position:absolute; right:var(--gutter); bottom:clamp(34px,3.7vw,66px); padding:4px 8px;
+  color:white; background:#0208169e; border-radius:3px;
+  font:500 12px/1.5 var(--font); text-decoration:none;
+}
+.portal-source:hover { color:white; opacity:1; text-decoration:underline; }
+.portal-panel { padding:clamp(18px,3.6vh,46px) var(--gutter) 50px; }
+.portal-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 22px; }
+.portal-heading h2 { margin:0; font:800 26px/1.35 var(--font); letter-spacing:.02em; }
+.portal-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:16px; }
+.portal-grid > :only-child { grid-column:1/-1; }
+.portal-tile {
+  position:relative; display:flex; align-items:center; min-width:0; overflow:hidden;
+  border-radius:6px; background:var(--bg-3); border:1px solid var(--line);
+  transition:background var(--dur),border-color var(--dur);
+}
+.portal-tile:hover, .portal-tile:focus-within { border-color:var(--blue); background:var(--blue-bg); }
+.portal-glyph {
+  width:44px; height:44px; border-radius:50%; flex:none; display:grid; place-items:center;
+  background:var(--blue-bg); color:var(--blue);
+}
+.portal-tile:hover .portal-glyph, .portal-tile:focus-within .portal-glyph { background:var(--brand-blue); color:white; }
+@media (max-width:760px) {
+  .portal { --gutter:clamp(16px,5vw,32px); --bar-height:62px; }
+  .portal-bar { gap:8px; }
+  .portal-brand { font-size:16px; }
+  .portal-bar .studio-mark { width:30px; height:30px; }
+  .portal-cover {
+    min-height:clamp(390px,54svh,520px); justify-content:flex-end;
+    padding-block:calc(var(--bar-height) + 90px) 68px;
+  }
+  .portal-art { object-position:var(--mobile-focus,center); }
+  .portal-cover::before { background:linear-gradient(#040b19e6, #070e1a12 28%, #040916b8 54%, #040b19fa); }
+  .portal-cover h1 { font-size:clamp(34px,9.4vw,48px); }
+  .portal-series { font-size:12px; margin-bottom:8px; }
+  .portal-note { font-size:14px; margin:12px 0 18px; max-width:390px; }
+  .portal-source { bottom:24px; font-size:11px; }
+  .portal-heading { margin-bottom:16px; }
+  .portal-heading h2 { font-size:21px; }
+  .portal-grid { gap:10px; }
+  .portal-glyph { width:38px; height:38px; }
+  .portal-action { min-height:44px; font-size:15px; padding:0 18px; }
+}

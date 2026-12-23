@@ -1,0 +1,65 @@
+/* ==========================================================================
+   全局基础重置（不含配色 —— 配色全部来自 styles/tokens.css）
+   ========================================================================== */
+
+:root {
+  font-family: 'Microsoft YaHei', 'PingFang SC', system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: var(--lh-normal, 1.55);
+  font-weight: 400;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  font-weight: 500;
+  color: var(--blue);
+  text-decoration: inherit;
+}
+a:hover {
+  color: var(--blue);
+  opacity: 0.85;
+}
+
+/* 标题不再使用 3.2em 这种巨型字号，交给业务样式用 --fs-* 控制 */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 0;
+  line-height: var(--lh-tight);
+  font-weight: 650;
+}
+
+button {
+  border: none;
+  padding: 0;
+  font: inherit;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+code,
+pre {
+  font-family: 'Fira Code', ui-monospace, monospace;
+}
+
+:root {
+  --mark: url('./assets/mark.svg');
+  --card-text-font: 'ArkhamTextIcons', var(--font);
+}
+.workspace-main-container .pane-header > .n-space { width: 100%; }
+#app > .n-config-provider { height: 100%; }
+@supports (height: 100dvh) {
+  html body #app { height: 100dvh; }
+}
+
+/* bin/build_text_icons.py 仅将 25 个卡牌符号映射到渲染器字形，正文其余字符沿用原字体。 */
+@font-face {
+  font-family: 'ArkhamTextIcons';
+  src: url('./assets/arkham-text-icons.woff2') format('woff2');
+  font-display: swap;
+}
